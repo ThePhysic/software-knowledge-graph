@@ -1,0 +1,92 @@
+{
+  "client": "Windows-11-10.0.26200-SP0",
+  "logical_processors": 16,
+  "nodes": 153,
+  "edges": 230,
+  "median_degree": 2,
+  "maximum_degree": 9,
+  "cache": "one warmup per case, no application result cache",
+  "method": "client-side HTTP request through authenticated service, including JSON decoding; pooled thread clients",
+  "results": [
+    {
+      "op": "neighbors",
+      "args": {
+        "start": "core/component/Cargo.toml"
+      },
+      "clients": 1,
+      "repetitions": 25,
+      "matches": 8,
+      "p50_ms": 39.86,
+      "p95_ms": 55.69,
+      "requests_per_second": 23.6
+    },
+    {
+      "op": "neighbors",
+      "args": {
+        "start": "core/component/Cargo.toml"
+      },
+      "clients": 3,
+      "repetitions": 25,
+      "matches": 8,
+      "p50_ms": 39.32,
+      "p95_ms": 61.18,
+      "requests_per_second": 67.7
+    },
+    {
+      "op": "exposure",
+      "args": {
+        "start": "advisories/security_finding/RUSTSEC-2022-0093",
+        "depth": 9,
+        "limit": 200
+      },
+      "clients": 1,
+      "repetitions": 25,
+      "matches": 29,
+      "p50_ms": 37.61,
+      "p95_ms": 58.02,
+      "requests_per_second": 24.5
+    },
+    {
+      "op": "exposure",
+      "args": {
+        "start": "advisories/security_finding/RUSTSEC-2022-0093",
+        "depth": 9,
+        "limit": 200
+      },
+      "clients": 3,
+      "repetitions": 25,
+      "matches": 29,
+      "p50_ms": 40.04,
+      "p95_ms": 66.4,
+      "requests_per_second": 65.3
+    },
+    {
+      "op": "lineage",
+      "args": {
+        "start": "core/deployment/release-1",
+        "depth": 6,
+        "limit": 200
+      },
+      "clients": 1,
+      "repetitions": 25,
+      "matches": 7,
+      "p50_ms": 38.77,
+      "p95_ms": 55.2,
+      "requests_per_second": 23.8
+    },
+    {
+      "op": "lineage",
+      "args": {
+        "start": "core/deployment/release-1",
+        "depth": 6,
+        "limit": 200
+      },
+      "clients": 3,
+      "repetitions": 25,
+      "matches": 7,
+      "p50_ms": 39.72,
+      "p95_ms": 54.04,
+      "requests_per_second": 70.3
+    }
+  ]
+}

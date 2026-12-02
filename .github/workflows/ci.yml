@@ -1,0 +1,29 @@
+name: Verify graph platform
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned Rust toolchain
+        run: rustup toolchain install 1.94.1 --component rustfmt,clippy && rustup default 1.94.1
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo test --locked --workspace --all-targets
+      - name: Audit application dependency lock
+        run: |
+          cargo install cargo-audit --version 0.23.0 --locked
+          cargo audit --file Cargo.lock
+      - name: Build and verify the deployed platform
+        run: |
+          python3 scripts/bootstrap.py
+          docker compose build api
+          docker compose up -d --wait --no-build
+          docker compose run --rm -T verify
+          docker compose run --rm -T verify cargo test --locked -p skg -- --ignored --test-threads=1
+          python3 scripts/demo.py --fault
+          python3 scripts/restore_drill.py

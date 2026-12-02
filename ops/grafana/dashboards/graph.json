@@ -1,0 +1,120 @@
+{
+  "uid": "graph-service",
+  "title": "Software graph operations",
+  "schemaVersion": 39,
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "refresh": "10s",
+  "panels": [
+    {
+      "id": 1,
+      "title": "Query traffic",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "graph-prom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(graph_queries_total[5m])"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "95th percentile query latency",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "graph-prom"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by(le) (rate(graph_query_duration_seconds_bucket[5m])))"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Authorization denials",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "graph-prom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "increase(graph_auth_denials_total[5m])"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Query failures",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "graph-prom"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "increase(graph_query_failures_total[5m])"
+        }
+      ]
+    }
+  ]
+}

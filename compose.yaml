@@ -1,0 +1,125 @@
+name: software-knowledge-graph
+x-app: &app
+  image: software-knowledge-graph:local
+  build: .
+  init: true
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  read_only: true
+  tmpfs: [/tmp]
+x-writer: &writer
+  CLICKHOUSE_URL: http://clickhouse:8123
+  CLICKHOUSE_DATABASE: graph
+  CLICKHOUSE_USER: indexer
+  CLICKHOUSE_PASSWORD: ${CH_PASSWORD:?Run python scripts/bootstrap.py}
+  NATS_URL: nats://jetstream:4222
+  NATS_TOKEN: ${BUS_TOKEN:?Run python scripts/bootstrap.py}
+services:
+  jetstream:
+    image: nats:2.11-alpine@sha256:e4bf19f15fd3218814a4e3c9e0064e1334bd8aa20d5984b9f1a0afd084f8cc00
+    command: ["-js","-sd","/data","-m","8222","--auth","${BUS_TOKEN}"]
+    volumes: [bus:/data]
+    healthcheck:
+      test: ["CMD","wget","-q","-O","/dev/null","http://127.0.0.1:8222/healthz?js-enabled-only=true"]
+      interval: 3s
+      timeout: 2s
+      retries: 25
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.8-alpine@sha256:87e0a5b72f5465b18eacca7c76850e7ff551c9795c50e451f5646299e5e24146
+    environment:
+      CLICKHOUSE_DB: graph
+      CLICKHOUSE_USER: indexer
+      CLICKHOUSE_PASSWORD: ${CH_PASSWORD}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+    volumes:
+      - graph:/var/lib/clickhouse
+      - ./.lab/database/reader.xml:/etc/clickhouse-server/users.d/reader.xml:ro
+    healthcheck:
+      test: ["CMD","wget","-q","-O","/dev/null","http://127.0.0.1:8123/ping"]
+      interval: 3s
+      timeout: 2s
+      retries: 35
+  worker:
+    <<: *app
+    command: [worker]
+    restart: on-failure
+    environment:
+      <<: *writer
+      GRAPH_ACK_WAIT_SECONDS: ${GRAPH_ACK_WAIT_SECONDS:-30}
+      GRAPH_ACK_DELAY_MS: ${GRAPH_ACK_DELAY_MS:-0}
+      GRAPH_BATCH_SIZE: ${GRAPH_BATCH_SIZE:-16}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${SKG_OTLP:-}
+    depends_on:
+      jetstream: {condition: service_healthy}
+      clickhouse: {condition: service_healthy}
+  api:
+    <<: *app
+    command: [serve]
+    restart: on-failure
+    environment:
+      CLICKHOUSE_URL: http://clickhouse:8123
+      CLICKHOUSE_DATABASE: graph
+      CLICKHOUSE_USER: graph_reader
+      CLICKHOUSE_PASSWORD: ${READ_PASSWORD}
+      GRAPH_BIND: 0.0.0.0:8080
+      GRAPH_POLICY_FILE: /policy/policy.json
+      GRAPH_ALLOWED_ORIGINS: http://localhost:${SKG_PORT:-8787},http://127.0.0.1:${SKG_PORT:-8787}
+      GRAPH_METRICS_TOKEN_SHA256: ${METRICS_HASH}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${SKG_OTLP:-}
+    volumes: [./.lab/policy:/policy:ro]
+    ports: ["127.0.0.1:${SKG_PORT:-8787}:8080"]
+    healthcheck:
+      test: ["CMD","curl","-fsS","http://127.0.0.1:8080/ready"]
+      interval: 3s
+      timeout: 4s
+      retries: 35
+    depends_on: [worker]
+  admin:
+    <<: *app
+    profiles: [admin]
+    environment:
+      <<: *writer
+      GITLAB_TOKEN: ${GITLAB_TOKEN:-}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${SKG_OTLP:-}
+    volumes: [./.lab/input:/input:ro]
+  watcher:
+    <<: *app
+    profiles: [watch]
+    command: [watch, /input/sources.json]
+    environment: *writer
+    restart: on-failure
+    volumes: [./.lab/input:/input:ro]
+    depends_on: [worker]
+  verify:
+    image: rust:1.94-bookworm@sha256:6ae102bdbf528294bc79ad6e1fae682f6f7c2a6e6621506ba959f9685b308a55
+    profiles: [test]
+    environment: *writer
+    working_dir: /src
+    volumes: [.:/src:ro, tests:/src/target, cargo-cache:/usr/local/cargo/registry]
+    command: [cargo, test, --locked, -p, graph-pipeline, --, --ignored, --test-threads=1]
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: [observe]
+    volumes:
+      - ./ops/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./.lab/metrics-token:/etc/prometheus/metrics-token:ro
+  grafana:
+    image: grafana/grafana:12.1.1
+    profiles: [observe]
+    ports: ["127.0.0.1:3301:3000"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD}
+    volumes:
+      - ./ops/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./ops/grafana/dashboards:/var/lib/graph-dashboards:ro
+  jaeger:
+    image: jaegertracing/all-in-one:1.76.0
+    profiles: [observe]
+    ports: ["127.0.0.1:16687:16686"]
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+volumes:
+  bus:
+  graph:
+  tests:
+  cargo-cache:
