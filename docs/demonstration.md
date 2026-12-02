@@ -10,15 +10,15 @@ Docker Desktop ran the Rust release image, ClickHouse and JetStream on one devel
 |---|---|
 | Initial exposure for the full-access principal | 32 reachable entities and supporting paths |
 | Same query with ledger access withheld | 21 reachable entities. Ledger IDs and source watermarks were absent. |
-| MCP and revocation | MCP returned the same structured result as REST. Removing the limited principal immediately produced HTTP 401. |
+| MCP and revocation | MCP returned the same structured result as REST for the restricted user. Removing a disposable grant with that user's scopes caused the next request to return HTTP 401. |
 | Source remediation | Commit `38b4b86573ba810da9723965399202fe7ad99909` changed core’s resolution to 2.1.1. The source component left the affected set. The old artifact and its production deployment remained visible. |
-| Recovery | The worker wrote sequence 19, was killed before acknowledgment, and committed the redelivered sequence with delivery count 2. The durable acknowledged it 31.92 seconds after the restart began. |
-| Rebuild | Incremental, replayed, and clean rebuild outputs matched across 153 nodes and 230 edges, including all returned relationship evidence. The SHA-256 digest begins `c6106d94add6194b`. |
-| Backup restore | A 105,341-byte ClickHouse Native archive restored in an isolated database. Ordered raw rows, including physical duplicates and insertion timestamps, reproduced the source digest. |
-| ClickHouse outage | Liveness returned 200 and readiness returned 503. The broker retained sequence 35 while storage was unavailable. The committed observation was visible 6.71 seconds after database restart began. |
-| Broker outage | Reads continued from the published graph. The worker accepted a new source generation after JetStream restarted. Restart, publication and visible-state verification took 4.69 seconds. |
+| Recovery | The worker wrote ownership transfer 143 and was killed before acknowledgment. JetStream delivered that sequence a second time. The durable acknowledged it 31.12 seconds after restart began, and the new owner was visible. |
+| Rebuild | Replaying the superseded ownership record left the new owner in place. The incremental graph, replayed graph, and independent reconstruction matched across 153 nodes and 230 edges, including relationship evidence. The SHA-256 digest begins `b89a99a0a77feb31`. |
+| Backup restore | A 427,609-byte ClickHouse Native archive restored in an isolated database. The ordered raw rows, including physical duplicates and insertion timestamps, matched the archived rows. Both digests begin `783aa2a51ac296fb`. |
+| ClickHouse outage | Liveness returned 200 and readiness returned 503. The broker retained sequence 125 while storage was unavailable. After database restart, the queued observation and its generation were visible within 7.39 seconds. |
+| Broker outage | Reads continued from the published graph. The worker accepted a new generation after JetStream restarted. Restart, publication and visible-state verification took 4.46 seconds. |
 
-The measured source update took 3.18 seconds including CLI/container startup. Rebuilding the organization's three repositories and its release observations took 12.01 seconds on this run. These operations cover different work and the numbers characterize this workflow only.
+The measured source update took 2.16 seconds including CLI and container startup. Rebuilding the organization's three repositories and release observations took 9.10 seconds. These operations cover different work, and the measurements describe this local workflow.
 
 The following connected observations remained in the response after the fix:
 
@@ -29,7 +29,7 @@ core deployment   ──deploys────────▶ core release 1
 core deployment   ──runs_in────────▶ Production
 ```
 
-The first edge carries the RustSec advisory as evidence with method `derived`. The next three carry release record evidence with `simulated: true`. The build pipeline still references the original source commit. A new branch tip alone cannot replace those build and deployment records.
+The first edge carries the RustSec advisory as evidence with method `derived`. The next three carry release record evidence with `simulated: true`. The deployment lineage query returned the original build commit and excluded the unbuilt remediation commit. The later ownership transfer changed which team owned the service while preserving its release history.
 
 ## Repeat and inspect
 

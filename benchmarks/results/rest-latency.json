@@ -16,9 +16,9 @@
       "clients": 1,
       "repetitions": 25,
       "matches": 8,
-      "p50_ms": 39.86,
-      "p95_ms": 55.69,
-      "requests_per_second": 23.6
+      "p50_ms": 39.05,
+      "p95_ms": 56.77,
+      "requests_per_second": 24.7
     },
     {
       "op": "neighbors",
@@ -28,9 +28,9 @@
       "clients": 3,
       "repetitions": 25,
       "matches": 8,
-      "p50_ms": 39.32,
-      "p95_ms": 61.18,
-      "requests_per_second": 67.7
+      "p50_ms": 32.49,
+      "p95_ms": 52.52,
+      "requests_per_second": 81.8
     },
     {
       "op": "exposure",
@@ -42,9 +42,9 @@
       "clients": 1,
       "repetitions": 25,
       "matches": 29,
-      "p50_ms": 37.61,
-      "p95_ms": 58.02,
-      "requests_per_second": 24.5
+      "p50_ms": 33.68,
+      "p95_ms": 57.95,
+      "requests_per_second": 26.2
     },
     {
       "op": "exposure",
@@ -56,9 +56,9 @@
       "clients": 3,
       "repetitions": 25,
       "matches": 29,
-      "p50_ms": 40.04,
-      "p95_ms": 66.4,
-      "requests_per_second": 65.3
+      "p50_ms": 33.31,
+      "p95_ms": 49.12,
+      "requests_per_second": 77.1
     },
     {
       "op": "lineage",
@@ -69,10 +69,10 @@
       },
       "clients": 1,
       "repetitions": 25,
-      "matches": 7,
-      "p50_ms": 38.77,
-      "p95_ms": 55.2,
-      "requests_per_second": 23.8
+      "matches": 6,
+      "p50_ms": 34.71,
+      "p95_ms": 59.64,
+      "requests_per_second": 25.0
     },
     {
       "op": "lineage",
@@ -83,10 +83,10 @@
       },
       "clients": 3,
       "repetitions": 25,
-      "matches": 7,
-      "p50_ms": 39.72,
-      "p95_ms": 54.04,
-      "requests_per_second": 70.3
+      "matches": 6,
+      "p50_ms": 33.5,
+      "p95_ms": 54.17,
+      "requests_per_second": 76.7
     }
   ]
 }

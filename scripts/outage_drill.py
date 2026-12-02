@@ -2,12 +2,12 @@
 from urllib import request, error
 import json
 import time
-from demo import BASE, LAB, admin, compose, export, publish, query
+from demo import base_url, LAB, admin, compose, export, publish, query, verify
 from fixtures import event, node
 
 def probe(path):
     try:
-        with request.urlopen(BASE + path, timeout=15) as response:
+        with request.urlopen(base_url() + path, timeout=15) as response:
             return response.status
     except error.HTTPError as exc:
         return exc.code
@@ -24,7 +24,7 @@ def main():
     compose("stop", "clickhouse")
     try:
         live, ready = probe("/health"), probe("/ready")
-        assert (live,ready) == (200,503)
+        verify((live,ready) == (200,503), "database outage did not produce expected health/readiness status")
         seq = publish(row, wait=False)["stream_sequences"][0]
     finally:
         restarted = time.monotonic()
@@ -39,13 +39,14 @@ def main():
             raise TimeoutError("consumer did not acknowledge the queued event")
         time.sleep(.25)
     recovered = export(tenant)
-    assert recovered["nodes"][entity["id"]] == entity
-    assert any(w["partition"] == "drill" and w["version"] == version for w in recovered["watermarks"])
+    verify(recovered["nodes"][entity["id"]] == entity, "queued entity was lost")
+    verify(any(w["partition"] == "drill" and w["version"] == version for w in recovered["watermarks"]),
+           "queued generation was not published")
     ch_seconds = time.monotonic() - restarted
     compose("stop","jetstream")
     try:
         retained = query(token, "lookup", start="core/component/Cargo.toml")
-        assert retained == before
+        verify(retained == before, "broker outage changed the published view")
     finally:
         started = time.monotonic()
         compose("start", "jetstream")

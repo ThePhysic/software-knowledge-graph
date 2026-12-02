@@ -5,13 +5,9 @@ import time
 from demo import admin, compose, publish
 
 
-def crash_after_write(observation, generation):
+def crash_after_write(observation):
     env = dict(os.environ, GRAPH_ACK_DELAY_MS="15000")
     compose("up", "-d", "--no-deps", "--force-recreate", "worker", env=env)
-    # Use an unchanged higher-version publication in a dedicated partition. The
-    # logical graph remains identical and the live worker must write the observation.
-    fault = dict(observation, partition="drill:ack-gap", version=generation,
-                 event_id=f"ack-gap-{generation}", nodes=[], edges=[])
     def delivery(sequence, minimum):
         lines = compose("logs", "--no-color", "--no-log-prefix", "worker").splitlines()
         for line in lines:
@@ -19,11 +15,12 @@ def crash_after_write(observation, generation):
                 fields = json.loads(line).get("fields", {})
             except ValueError:
                 continue
-            if fields.get("stream_sequence") == sequence and fields.get("deliveries",0) >= minimum:
+            if (fields.get("message") == "index write committed before acknowledgment" and
+                    fields.get("stream_sequence") == sequence and fields.get("deliveries",0) >= minimum):
                 return fields
         return None
     try:
-        sequence = publish(fault, wait=False)["stream_sequences"][0]
+        sequence = publish(observation, wait=False)["stream_sequences"][0]
         deadline = time.monotonic() + 50
         while not delivery(sequence, 1):
             if time.monotonic() > deadline:

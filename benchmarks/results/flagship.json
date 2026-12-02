@@ -1,6 +1,6 @@
 {
   "finding": "RUSTSEC-2022-0093",
-  "generation": 1,
+  "generation": 10,
   "baseline_commits": {
     "core": "51e8fe6a54769421afc49595648adddc1fcf6208",
     "ledger": "073f6d0881b7a676e208432428d80b919a661fc4",
@@ -9,9 +9,11 @@
   "remediation": {
     "commit": "38b4b86573ba810da9723965399202fe7ad99909",
     "extracted_partitions": 2,
-    "generation": 2,
+    "generation": 11,
     "published_partitions": 2
   },
+  "new_owner": "core/team/release-engineering",
+  "removed_owner": "core/team/owners",
   "full_matches": 32,
   "limited_matches": 21,
   "post_fix_matches": 29,
@@ -19,17 +21,17 @@
   "mcp_equal_to_rest": true,
   "current_nodes": 153,
   "current_edges": 230,
-  "rebuilt_and_incremental_sha256": "c6106d94add6194b3f7d88a68e57c51a3882622211761db19a6b9e8c9874e298",
-  "replayed_sequence_acknowledged": 20,
+  "rebuilt_and_incremental_sha256": "b89a99a0a77feb313fea1c2402f97dce1591f2ced238b9c5f87d5476c6f1bedf",
+  "replayed_sequence_acknowledged": 144,
   "recovery": {
-    "stream_sequence": 19,
+    "stream_sequence": 143,
     "deliveries": 2,
-    "recovery_seconds": 31.92,
-    "ack_floor": 19
+    "recovery_seconds": 31.118,
+    "ack_floor": 143
   },
-  "incremental_seconds_including_cli_startup": 3.179,
-  "rebuild_seconds_including_cli_startup": 12.009,
-  "total_seconds": 72.644,
+  "incremental_seconds_including_cli_startup": 2.159,
+  "rebuild_seconds_including_cli_startup": 9.095,
+  "total_seconds": 58.882,
   "production_path_after_source_fix": [
     {
       "from": "advisories/security_finding/RUSTSEC-2022-0093",
