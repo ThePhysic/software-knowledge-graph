@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+from tempfile import TemporaryDirectory
 from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,26 +30,40 @@ def manifest(scope, fixed=False):
     return f'[package]\nname = "{name}"\nversion = "0.1.0"\nedition = "2021"\n\n[dependencies]\n{dependency}\n'
 
 
+def build_checkout(repo, scope):
+    repo.mkdir()
+    run_git(repo, "init", "-q", "-b", "main")
+    (repo / "src").mkdir()
+    (repo / "src/lib.rs").write_bytes(b'pub const SERVICE: &str = env!("CARGO_PKG_NAME");\n')
+    (repo / "Cargo.toml").write_bytes(manifest(scope).encode())
+    (repo / "Cargo.lock").write_bytes((LOCKS / f"{scope}.lock").read_bytes().replace(b"\r\n", b"\n"))
+    run_git(repo, "add", "Cargo.toml", "Cargo.lock", "src/lib.rs")
+    run_git(repo, "commit", "-qm", "Record initial dependency resolution")
+    run_git(repo, "tag", "baseline")
+    if scope == "core":
+        (repo / "Cargo.toml").write_bytes(manifest(scope, True).encode())
+        (repo / "Cargo.lock").write_bytes((LOCKS / "core-fixed.lock").read_bytes().replace(b"\r\n", b"\n"))
+        run_git(repo, "add", "Cargo.toml", "Cargo.lock")
+        run_git(repo, "commit", "-qm", "Upgrade signing dependency to the patched major release")
+        run_git(repo, "tag", "remediation")
+
+
 def make_repos():
     revisions = {}
+    repos = INPUT / "repos"
+    repos.mkdir(exist_ok=True, parents=True)
     for scope in REPOS:
-        repo = INPUT / "repos" / scope
-        repo.mkdir(exist_ok=True, parents=True)
-        if not (repo / ".git").exists():
-            run_git(repo, "init", "-q", "-b", "main")
-            (repo / "src").mkdir(exist_ok=True)
-            (repo / "src/lib.rs").write_bytes(b'pub const SERVICE: &str = env!("CARGO_PKG_NAME");\n')
-            (repo / "Cargo.toml").write_bytes(manifest(scope).encode())
-            (repo / "Cargo.lock").write_bytes((LOCKS / f"{scope}.lock").read_bytes().replace(b"\r\n", b"\n"))
-            run_git(repo, "add", "Cargo.toml", "Cargo.lock", "src/lib.rs")
-            run_git(repo, "commit", "-qm", "Record initial dependency resolution")
-            run_git(repo, "tag", "baseline")
-            if scope == "core":
-                (repo / "Cargo.toml").write_bytes(manifest(scope, True).encode())
-                (repo / "Cargo.lock").write_bytes((LOCKS / "core-fixed.lock").read_bytes().replace(b"\r\n", b"\n"))
-                run_git(repo, "add", "Cargo.toml", "Cargo.lock")
-                run_git(repo, "commit", "-qm", "Upgrade signing dependency to the patched major release")
-                run_git(repo, "tag", "remediation")
+        repo = repos / scope
+        if not repo.exists():
+            with TemporaryDirectory(dir=repos) as staging:
+                ready = Path(staging) / scope
+                build_checkout(ready, scope)
+                try:
+                    ready.rename(repo)
+                except OSError:
+                    # Another initializer can publish its completed checkout first.
+                    if not repo.is_dir():
+                        raise
         revisions[scope] = run_git(repo, "rev-parse", "baseline^{commit}")
     return revisions
 
@@ -72,7 +87,7 @@ def event(tenant, scope, partition, version, nodes, edges):
     return row
 
 
-def supplementary(tenant, version, revisions, graph):
+def supplementary(tenant, version, revisions, *, handoff_version=None):
     finding = node("advisories", "security_finding", ADVISORY, ADVISORY)
     finding["properties"] = {"package": "ed25519-dalek", "patched": ">=2", "source": ADVISORY_URL}
     result = [event(tenant, "advisories", "rustsec", version, [finding], [])]
@@ -87,10 +102,16 @@ def supplementary(tenant, version, revisions, graph):
         deploy = node(scope, "deployment", "release-1", scope + " deployment")
         env = node(scope, "environment", "production", "Production")
         pipeline = node(scope, "pipeline", "build-1", scope + " pipeline")
-        team = node(scope, "team", "owners", scope.title() + " maintainers")
+        handoff = scope == "core" and handoff_version is not None
+        team = (node(scope, "team", "release-engineering", "Release engineering") if handoff
+                else node(scope, "team", "owners", scope.title() + " maintainers"))
         service = node(scope, "service", "runtime", scope + " service")
         component = node_id(scope, "component", "Cargo.toml")
-        pkg = graph["nodes"][package(scope)]
+        # The simulated release inventory independently identifies the locked version.
+        # Copying the node from the running graph would make it an input to its own rebuild test.
+        pkg = dict(id=package(scope), kind="package_version", label="ed25519-dalek 1.0.1",
+                   properties=dict(name="ed25519-dalek", version="1.0.1", ecosystem="cargo",
+                                   source="crates.io", state="locked"))
         edges = [
             edge(asset["id"], "depends_on", pkg["id"], "simulated artifact inventory"),
             edge(pipeline["id"], "builds", asset["id"], "simulated build result"),
@@ -111,5 +132,12 @@ def supplementary(tenant, version, revisions, graph):
         edges.append(affected)
         for e in edges:
             e["from"] = e.pop("from_id")
-        result.append(event(tenant, scope, "release:1", version, [asset, deploy, env, pipeline, team, service, pkg], edges))
+        if handoff:
+            for relationship in edges:
+                if relationship["kind"] == "owned_by":
+                    relationship["evidence"] = dict(source="demo-ownership-register",
+                        revision="release-handoff-2", locator="simulated transfer to Release engineering",
+                        method="observed", simulated=True)
+        result.append(event(tenant, scope, "release:1", handoff_version if handoff else version,
+                            [asset, deploy, env, pipeline, team, service, pkg], edges))
     return result
