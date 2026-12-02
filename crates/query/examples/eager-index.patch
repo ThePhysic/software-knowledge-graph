@@ -1,0 +1,107 @@
+--- a/crates/query/src/lib.rs
++++ b/crates/query/src/lib.rs
+@@ -139,63 +139,32 @@
+     edge: &'a Edge,
+     outbound: bool,
+     other: &'a str,
+-    next: Option<usize>,
+ }
+ 
+ pub struct IndexedGraph<'a> {
+     graph: &'a Graph,
+     scopes: HashSet<&'a str>,
+-    heads: HashMap<&'a str, usize>,
+-    steps: Vec<Step<'a>>,
++    neighbors: HashMap<&'a str, Vec<Step<'a>>>,
+ }
+ 
+ impl<'a> IndexedGraph<'a> {
+     pub fn new(graph: &'a Graph, scopes: &'a [String]) -> Self {
+-        Self::build(graph, scopes, Some(Direction::Both))
+-    }
+-
+-    fn build(graph: &'a Graph, scopes: &'a [String], direction: Option<Direction>) -> Self {
+         let scopes: HashSet<_> = scopes.iter().map(String::as_str).collect();
+-        let mut heads: HashMap<&str, usize> = HashMap::new();
+-        let mut steps = Vec::new();
+-        // Snapshots have already validated canonical IDs. Check scope prefixes during the
+-        // sequential index build, then validate the complete ID and node on frontier access.
+-        let visible = |id: &str| id.split_once('/').is_some_and(|(s, _)| scopes.contains(s));
+-        if let Some(direction) = direction {
+-            let directions = if direction == Direction::Both { 2 } else { 1 };
+-            steps.reserve(graph.edges.len() * directions);
+-            heads.reserve(graph.nodes.len().min(graph.edges.len() * directions));
+-            // Prepending in reverse preserves the published observation order while using
+-            // one allocation for all adjacency steps, even on graphs with many leaves.
+-            for edge in graph.edges.iter().rev() {
+-                if visible(&edge.from) && visible(&edge.to) {
+-                    if direction != Direction::Out {
+-                        let next = heads.insert(&edge.to, steps.len());
+-                        steps.push(Step {
+-                            edge,
+-                            outbound: false,
+-                            other: &edge.from,
+-                            next,
+-                        });
+-                    }
+-                    if direction != Direction::In {
+-                        let next = heads.insert(&edge.from, steps.len());
+-                        steps.push(Step {
+-                            edge,
+-                            outbound: true,
+-                            other: &edge.to,
+-                            next,
+-                        });
+-                    }
+-                }
+-            }
+-        }
+-        Self {
+-            graph,
+-            scopes,
+-            heads,
+-            steps,
+-        }
++        let mut neighbors: HashMap<&str, Vec<Step<'a>>> = HashMap::new();
++        let visible = |id: &str| {
++            scope_of(id).is_some_and(|s| scopes.contains(s)) && graph.nodes.contains_key(id)
++        };
++        for edge in &graph.edges {
++            if visible(&edge.from) && visible(&edge.to) {
++                neighbors.entry(&edge.from).or_default().push(Step {
++                    edge, outbound: true, other: &edge.to,
++                });
++                neighbors.entry(&edge.to).or_default().push(Step {
++                    edge, outbound: false, other: &edge.from,
++                });
++            }
++        }
++        Self { graph, scopes, neighbors }
+     }
+ 
+     fn get(&self, id: &str) -> Result<&'a Node, QueryError> {
+@@ -290,9 +259,7 @@
+             if depth >= max_depth {
+                 continue;
+             }
+-            let first = self.heads.get(node.id.as_str()).copied();
+-            for i in std::iter::successors(first, |&i| self.steps[i].next) {
+-                let step = &self.steps[i];
++            for step in self.neighbors.get(node.id.as_str()).into_iter().flatten() {
+                 if matches!(
+                     (query.direction, step.outbound),
+                     (Some(Direction::Out), false) | (Some(Direction::In), true)
+@@ -353,11 +320,7 @@
+ 
+ pub fn execute(graph: &Graph, scopes: &[String], query: &Query) -> Result<QueryResult, QueryError> {
+     query.validate()?;
+-    let direction = match query.op {
+-        Operation::Search | Operation::Lookup | Operation::Status => None,
+-        _ => Some(query.direction.unwrap_or(Direction::Both)),
+-    };
+-    IndexedGraph::build(graph, scopes, direction).run(query)
++    IndexedGraph::new(graph, scopes).run(query)
+ }
+ 
+ fn output_kind(q: &Query, n: &Node) -> bool {
+

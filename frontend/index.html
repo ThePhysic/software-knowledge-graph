@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Architecture explorer · Software Knowledge Graph</title>
+<link rel="stylesheet" href="/explorer.css">
+<script defer src="/explorer.js"></script>
+</head>
+<body>
+<header><div class="brand"><i aria-hidden="true"></i>Software Knowledge Graph</div><a href="/openapi.json">API definition ↗</a></header>
+<main>
+<h1>Architecture explorer</h1>
+<form id="connection"><label for="token">Access token</label><div class="row"><input id="token" type="password" autocomplete="off" required><button>Connect</button><button id="disconnect" type="button" class="secondary" hidden>Disconnect</button></div></form>
+<p id="status" role="status">Connect to search the graph.</p>
+<section id="workspace" hidden><form id="search"><label for="text">Find an entity</label><div class="row"><input type="search" id="text" placeholder="Repository, package, service, team…"><button>Search</button></div></form>
+<div class="panes"><aside><h2>Entities</h2><ul id="entities"></ul><button class="secondary" id="more" hidden>Load more</button></aside>
+<article><h2 id="title">Entity details</h2><p id="identity"></p><dl id="properties"></dl>
+<form id="explore" hidden><div class="controls"><label>Operation<select id="op"><option value="neighbors">Neighbors</option><option value="dependencies">Dependencies</option><option value="impact">Change impact</option><option value="exposure">Security exposure</option><option value="lineage">Deployment lineage</option><option value="ownership">Ownership</option><option value="paths">Path to entity</option></select></label>
+<label>Direction<select id="direction"><option value="">Default</option><option value="in">Incoming</option><option value="out">Outgoing</option><option value="both">Both</option></select></label>
+<label>Depth<input type="number" id="depth" min="1" max="12" value="6"></label>
+<label>Edge type<select id="edge"><option value="">Any</option></select></label>
+<label id="target-label" hidden>Destination ID<input id="target"></label><button>Explore</button></div></form>
+<figure id="diagram" hidden><canvas role="img" aria-label="Local graph of the selected entity and related entities"></canvas><figcaption id="diagram-caption"></figcaption></figure>
+<div id="results"></div></article></div>
+<details><summary>Source freshness</summary><ul id="freshness"></ul></details>
+</section></main></body></html>
+

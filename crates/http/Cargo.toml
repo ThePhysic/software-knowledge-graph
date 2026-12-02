@@ -1,0 +1,25 @@
+[package]
+name = "graph-http"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+axum = "0.8"
+graph-domain.workspace = true
+graph-query.workspace = true
+graph-pipeline.workspace = true
+graph-telemetry = { path = "../telemetry" }
+hex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+subtle = "2"
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
+tower = { version = "0.5", features = ["util"] }
+
