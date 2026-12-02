@@ -23,7 +23,7 @@ async function main() {
     const result = page.locator('.entity[data-id*="/artifact/"]').first();
     await result.click();
     const selectedId=await result.getAttribute("data-id");
-    assert((await page.locator("#identity").textContent()).includes(selectedId));
+    await page.waitForFunction(id=>document.querySelector("#identity").textContent.includes(id),selectedId);
     await page.getByRole("button",{name:"Explore",exact:true}).click();
     await page.locator(".result summary").first().click();
     await page.locator(".result[open] ol li code").first().waitFor();
@@ -32,8 +32,19 @@ async function main() {
     await page.getByRole("button",{name:"Disconnect",exact:true}).click();
     assert(!await page.locator("#workspace").isVisible());
     assert.equal(await page.locator("#token").inputValue(),"");
+    await page.getByLabel("Access token").fill(tokens.limited);
+    await page.getByRole("button",{name:"Connect",exact:true}).click();
+    await page.locator("#workspace").waitFor();
+    assert.equal(await page.locator("#text").inputValue(),"");
+    assert.equal(await page.locator("#identity").textContent(),"");
+    assert.equal(await page.locator("#entities li").count(),0);
+    assert(!await page.locator("#more").isVisible());
+    await page.getByLabel("Find an entity").fill("ledger");
+    await page.getByRole("button",{name:"Search",exact:true}).click();
+    await page.waitForFunction(()=>document.querySelector("#status").textContent.startsWith("0 results"));
+    await page.getByRole("button",{name:"Disconnect",exact:true}).click();
     assert.deepEqual(errors,[]);
-    console.log("Explorer connected, searched, inspected a neighborhood and its evidence, showed freshness, and disconnected.");
+    console.log("Explorer inspected graph evidence and freshness, then cleared search and selection across a restricted sign-in.");
   } finally { await browser.close(); }
 }
 main().catch(err=>{console.error(err.message);process.exitCode=1;});

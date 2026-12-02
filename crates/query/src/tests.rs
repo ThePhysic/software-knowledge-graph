@@ -150,6 +150,71 @@ fn query_caps_cycles_pagination_and_unknown_fields() {
 }
 
 #[test]
+fn deployment_lineage_keeps_the_built_revision_when_heads_move() {
+    let mut g = Graph::default();
+    let deployment = add(&mut g, "r", NodeKind::Deployment, "release");
+    let artifact = add(&mut g, "r", NodeKind::Artifact, "image");
+    let pipeline = add(&mut g, "r", NodeKind::Pipeline, "build");
+    let repository = add(&mut g, "r", NodeKind::Repository, "repo");
+    let original = add(&mut g, "r", NodeKind::Commit, "built");
+    let later = add(&mut g, "r", NodeKind::Commit, "repaired");
+    let proposal = add(&mut g, "r", NodeKind::MergeRequest, "mr");
+    let service = add(&mut g, "r", NodeKind::Service, "running");
+    let replacement = add(&mut g, "r", NodeKind::Artifact, "replacement");
+    link(&mut g, &deployment, &artifact, EdgeKind::Deploys);
+    link(&mut g, &deployment, &service, EdgeKind::Deploys);
+    link(&mut g, &service, &replacement, EdgeKind::References);
+    link(&mut g, &pipeline, &artifact, EdgeKind::Builds);
+    link(&mut g, &pipeline, &original, EdgeKind::References);
+    link(&mut g, &repository, &pipeline, EdgeKind::Contains);
+    link(&mut g, &repository, &later, EdgeKind::References);
+    link(&mut g, &proposal, &original, EdgeKind::LinkedTo);
+    link(&mut g, &proposal, &later, EdgeKind::References);
+    let result = execute(
+        &g,
+        &["r".into()],
+        &q(json!({"op":"lineage","start":deployment})),
+    )
+    .unwrap();
+    let ids: HashSet<_> = result.matches.iter().map(|h| &h.node.id).collect();
+    assert!(ids.contains(&original) && ids.contains(&repository) && ids.contains(&proposal));
+    assert!(!ids.contains(&later) && !ids.contains(&replacement));
+}
+
+#[test]
+fn change_impact_follows_revision_and_component_evidence() {
+    let mut g = Graph::default();
+    let repo = add(&mut g, "r", NodeKind::Repository, "repo");
+    let commit = add(&mut g, "r", NodeKind::Commit, "revision");
+    let file = add(&mut g, "r", NodeKind::File, "manifest-blob");
+    let component = add(&mut g, "r", NodeKind::Component, "library");
+    let sibling = add(&mut g, "r", NodeKind::Component, "independent");
+    let consumer = add(&mut g, "client", NodeKind::Component, "consumer");
+    let pipeline = add(&mut g, "r", NodeKind::Pipeline, "build");
+    let artifact = add(&mut g, "r", NodeKind::Artifact, "release");
+    let deployment = add(&mut g, "r", NodeKind::Deployment, "staging");
+    let owner = add(&mut g, "r", NodeKind::Organization, "owners");
+    link(&mut g, &commit, &file, EdgeKind::Modifies);
+    link(&mut g, &component, &file, EdgeKind::References);
+    link(&mut g, &repo, &component, EdgeKind::Contains);
+    link(&mut g, &repo, &sibling, EdgeKind::Contains);
+    link(&mut g, &consumer, &component, EdgeKind::DependsOn);
+    link(&mut g, &pipeline, &commit, EdgeKind::References);
+    link(&mut g, &pipeline, &artifact, EdgeKind::Builds);
+    link(&mut g, &deployment, &artifact, EdgeKind::Deploys);
+    link(&mut g, &repo, &owner, EdgeKind::OwnedBy);
+    let scopes = ["r".into(), "client".into()];
+    let r = execute(&g, &scopes, &q(json!({"op":"impact","start":commit}))).unwrap();
+    let ids: HashSet<_> = r.matches.iter().map(|h| &h.node.id).collect();
+    assert!(ids.contains(&component) && ids.contains(&consumer) && ids.contains(&deployment));
+    assert!(!ids.contains(&sibling));
+    let r = execute(&g, &scopes, &q(json!({"op":"impact","start":repo}))).unwrap();
+    assert!(r.matches.iter().any(|h| h.node.id == consumer));
+    let r = execute(&g, &scopes, &q(json!({"op":"ownership","start":component}))).unwrap();
+    assert_eq!(r.matches[0].node.id, owner);
+}
+
+#[test]
 fn output_budget_counts_escaped_source_text_repeated_evidence_and_freshness() {
     let mut g = Graph::default();
     let scopes = ["r".into()];

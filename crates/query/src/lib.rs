@@ -358,6 +358,17 @@ impl<'a> IndexedGraph<'a> {
             if depth >= max_depth {
                 continue;
             }
+            // Only builds of the selected revision may introduce their outputs into an
+            // impact walk. Reaching a pipeline through one affected artifact does not
+            // establish exposure for every other artifact that pipeline also produced.
+            let builds_start = query.op == Operation::Impact
+                && (node.id == start.id
+                    || (start.kind == NodeKind::Commit
+                        && parents.get(node.id.as_str()).is_some_and(|(_, edge)| {
+                            edge.kind == EdgeKind::References
+                                && edge.from == node.id
+                                && edge.to == start.id
+                        })));
             let first = self.heads.get(node.id.as_str()).copied();
             for i in std::iter::successors(first, |&i| self.steps[i].next) {
                 let step = &self.steps[i];
@@ -375,7 +386,9 @@ impl<'a> IndexedGraph<'a> {
                     break 'walk;
                 }
                 result.expanded_edges += 1;
-                if !allowed_step(query, node, step, other) || visited.contains(step.other) {
+                if !allowed_step(query, node, step, other, builds_start)
+                    || visited.contains(step.other)
+                {
                     continue;
                 }
                 if visited.len() >= MAX_VISITED {
@@ -430,7 +443,7 @@ pub fn execute(graph: &Graph, scopes: &[String], query: &Query) -> Result<QueryR
 fn output_kind(q: &Query, n: &Node) -> bool {
     match q.op {
         Operation::Paths => q.target.as_deref() == Some(n.id.as_str()),
-        Operation::Ownership => n.kind == NodeKind::Team,
+        Operation::Ownership => matches!(n.kind, NodeKind::Team | NodeKind::Organization),
         Operation::Dependencies => matches!(
             n.kind,
             NodeKind::Package | NodeKind::PackageVersion | NodeKind::Component
@@ -439,7 +452,7 @@ fn output_kind(q: &Query, n: &Node) -> bool {
     }
 }
 
-fn allowed_step(q: &Query, node: &Node, s: &Step<'_>, other: &Node) -> bool {
+fn allowed_step(q: &Query, node: &Node, s: &Step<'_>, other: &Node, builds_start: bool) -> bool {
     use EdgeKind::*;
     if !q.edge_types.is_empty() && !q.edge_types.contains(&s.edge.kind) {
         return false;
@@ -459,17 +472,33 @@ fn allowed_step(q: &Query, node: &Node, s: &Step<'_>, other: &Node) -> bool {
             // Build and deploy facts travel through immutable artifacts. A current repository
             // dependency alone cannot prove that a particular image reached production.
             match (s.edge.kind, s.outbound) {
+                (Modifies, true) => q.op == Operation::Impact && node.kind == NodeKind::Commit,
+                (Contains, true) => {
+                    q.op == Operation::Impact
+                        && q.start.as_deref() == Some(node.id.as_str())
+                        && node.kind == NodeKind::Repository
+                        && matches!(
+                            other.kind,
+                            NodeKind::Component | NodeKind::Package | NodeKind::Service
+                        )
+                }
                 (Affects, true) => node.kind == NodeKind::SecurityFinding,
                 (DependsOn, false) => true,
                 (Contains, false) => matches!(
                     other.kind,
                     NodeKind::Repository | NodeKind::Component | NodeKind::Package
                 ),
-                (References, false) => matches!(
-                    other.kind,
-                    NodeKind::Service | NodeKind::Pipeline | NodeKind::Artifact
-                ),
+                (References, false) => {
+                    (q.op == Operation::Impact
+                        && node.kind == NodeKind::File
+                        && other.kind == NodeKind::Component)
+                        || matches!(
+                            other.kind,
+                            NodeKind::Service | NodeKind::Pipeline | NodeKind::Artifact
+                        )
+                }
                 (Builds, false) => node.kind == NodeKind::Artifact,
+                (Builds, true) => builds_start,
                 (Deploys, false) => {
                     node.kind == NodeKind::Artifact || node.kind == NodeKind::Service
                 }
@@ -477,17 +506,39 @@ fn allowed_step(q: &Query, node: &Node, s: &Step<'_>, other: &Node) -> bool {
                 _ => false,
             }
         }
-        Operation::Lineage => {
-            matches!(
-                (s.edge.kind, s.outbound),
-                (Deploys | RunsIn | OwnedBy | References | DependsOn, true) | (Builds, false)
-            ) || (s.edge.kind == Contains && !s.outbound && other.kind == NodeKind::Repository)
-                || (s.edge.kind == LinkedTo
-                    && matches!(
-                        other.kind,
-                        NodeKind::Commit | NodeKind::MergeRequest | NodeKind::Issue
-                    ))
-        }
+        Operation::Lineage => match (s.edge.kind, s.outbound) {
+            (Deploys | OwnedBy, true) | (Builds, false) => true,
+            (RunsIn, true) => node.kind == NodeKind::Deployment,
+            (References, true) => {
+                matches!(
+                    node.kind,
+                    NodeKind::Deployment | NodeKind::Pipeline | NodeKind::Job | NodeKind::Artifact
+                ) && matches!(
+                    other.kind,
+                    NodeKind::Commit | NodeKind::MergeRequest | NodeKind::Issue
+                )
+            }
+            (References, false) => {
+                node.kind == NodeKind::Commit && other.kind == NodeKind::MergeRequest
+            }
+            (Modifies, true) => node.kind == NodeKind::Commit && other.kind == NodeKind::File,
+            (DependsOn, true) => {
+                matches!(node.kind, NodeKind::Artifact | NodeKind::PackageVersion)
+                    && matches!(other.kind, NodeKind::PackageVersion | NodeKind::Artifact)
+            }
+            (Contains, false) => other.kind == NodeKind::Repository,
+            (LinkedTo, _) => {
+                matches!(
+                    node.kind,
+                    NodeKind::Commit
+                        | NodeKind::Pipeline
+                        | NodeKind::Job
+                        | NodeKind::Deployment
+                        | NodeKind::MergeRequest
+                ) && matches!(other.kind, NodeKind::MergeRequest | NodeKind::Issue)
+            }
+            _ => false,
+        },
         Operation::Ownership => {
             (s.outbound && s.edge.kind == OwnedBy)
                 || (!s.outbound

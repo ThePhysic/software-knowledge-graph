@@ -127,7 +127,7 @@ async fn execute(
         .map_err(|_| Failure::Busy)?;
     let now = Instant::now();
     app.metrics.queries.fetch_add(1, Ordering::Relaxed);
-    let result = async {
+    let compute = async {
         let events = app
             .store
             .current(&principal.tenant, &principal.scopes)
@@ -141,23 +141,25 @@ async fn execute(
         }
         let scopes = principal.scopes.clone();
         let span = tracing::Span::current();
-        let result = tokio::task::spawn_blocking(move || {
+        tokio::task::spawn_blocking(move || {
             let _permit = permit;
             let _guard = span.enter();
             let graph = Graph::from_events(events).map_err(|_| Failure::Unavailable)?;
             graph_query::execute(&graph, &scopes, &query).map_err(Failure::from)
         })
         .await
-        .map_err(|_| Failure::Unavailable)??;
-        // Revocation or a change in tenant/scopes while the read was in flight fails closed.
+        .map_err(|_| Failure::Unavailable)?
+    };
+    let result = tokio::time::timeout(Duration::from_secs(15), async {
+        let outcome = compute.await;
+        // A negative lookup also carries information about the original grant.
         if authenticate(app, headers).await? != principal {
             return Err(Failure::Unauthorized);
         }
-        Ok(result)
-    };
-    let result = tokio::time::timeout(Duration::from_secs(15), result)
-        .await
-        .unwrap_or(Err(Failure::Unavailable));
+        outcome
+    })
+    .await
+    .unwrap_or(Err(Failure::Unavailable));
     let micros = now.elapsed().as_micros() as u64;
     app.metrics.duration_us.fetch_add(micros, Ordering::Relaxed);
     app.metrics.duration_count.fetch_add(1, Ordering::Relaxed);

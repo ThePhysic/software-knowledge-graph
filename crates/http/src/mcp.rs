@@ -44,7 +44,7 @@ pub(super) const TOOLS: &[(&str, Operation, &str)] = &[
     (
         "resolve_ownership",
         Operation::Ownership,
-        "Find teams connected to a resource through ownership or containment.",
+        "Find teams or organizations that own the resource or its containing component or repository.",
     ),
     (
         "find_graph_paths",
@@ -64,15 +64,49 @@ fn success(id: &Value, result: Value) -> Response {
     Json(json!({"jsonrpc":"2.0","id":id,"result":result})).into_response()
 }
 fn accepts(headers: &HeaderMap) -> bool {
-    let media: Vec<_> = headers
+    let mut json = false;
+    let mut stream = false;
+    for range in headers
         .get_all("accept")
         .iter()
         .filter_map(|v| v.to_str().ok())
         .flat_map(|v| v.split(','))
-        .filter_map(|part| part.split(';').next())
-        .map(str::trim)
-        .collect();
-    media.contains(&"application/json") && media.contains(&"text/event-stream")
+    {
+        let mut parameters = range.split(';');
+        let media = parameters.next().unwrap_or_default().trim();
+        let acceptable = parameters
+            .filter_map(|p| p.trim().split_once('='))
+            .filter(|(name, _)| name.trim().eq_ignore_ascii_case("q"))
+            .all(|(_, value)| {
+                value
+                    .trim()
+                    .parse::<f32>()
+                    .is_ok_and(|q| q > 0.0 && q <= 1.0)
+            });
+        if acceptable {
+            json |= media.eq_ignore_ascii_case("application/json");
+            stream |= media.eq_ignore_ascii_case("text/event-stream");
+        }
+    }
+    json && stream
+}
+
+#[cfg(test)]
+#[test]
+fn accepts_case_insensitive_media_ranges_with_positive_weights() {
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        "accept",
+        "APPLICATION/JSON, TEXT/EVENT-STREAM;q=0.5".parse().unwrap(),
+    );
+    assert!(accepts(&headers));
+    headers.insert(
+        "accept",
+        "application/json;Q=0.00, text/event-stream"
+            .parse()
+            .unwrap(),
+    );
+    assert!(!accepts(&headers));
 }
 
 pub(super) async fn request(

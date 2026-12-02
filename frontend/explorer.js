@@ -9,13 +9,22 @@ let token = "", cursor = null, selected = null, request = null;
 let term = "";
 function reset() {
   request?.abort();
-  token = ""; cursor = null; selected = null;
-  for (const id of ["entities","freshness","results","properties"]) byId(id).replaceChildren();
-  byId("title").textContent = "Entity details"; byId("identity").textContent = "";
+  token = ""; term = ""; cursor = null;
+  byId("text").value = ""; byId("more").hidden = true;
+  byId("entities").replaceChildren(); byId("freshness").replaceChildren();
+  clearSelection();
+  byId("explore").reset(); byId("target-label").hidden=true;
   byId("workspace").hidden = true; byId("disconnect").hidden = true;
-  byId("token").value = ""; byId("target").value = "";
-  byId("diagram").hidden = true; byId("explore").hidden = true;
+  byId("token").value = "";
   byId("status").textContent = "Connect to search the graph.";
+}
+function clearSelection() {
+  selected=null;
+  for (const id of ["results","properties"]) byId(id).replaceChildren();
+  byId("title").textContent = "Entity details"; byId("identity").textContent = "";
+  byId("diagram").querySelector("canvas").width=0;
+  byId("diagram-caption").textContent="";
+  byId("diagram").hidden = true; byId("explore").hidden = true;
 }
 async function run(query, render) {
   request?.abort();
@@ -25,8 +34,17 @@ async function run(query, render) {
   try {
     const response = await fetch("/v1/graph/query", {method:"POST", cache:"no-store",
       headers:{Authorization:"Bearer "+token, "Content-Type":"application/json"},body:JSON.stringify(query),signal});
+    if (signal.aborted) return;
     if (!response.ok) {
-      if ([401,403,503].includes(response.status)) reset();
+      if ([401,403,503].includes(response.status)) {
+        reset();
+        byId("status").textContent="Query returned HTTP "+response.status+".";
+        return;
+      }
+      if (response.status===404) {
+        clearSelection(); byId("entities").replaceChildren(); byId("freshness").replaceChildren();
+        byId("more").hidden=true; cursor=null;
+      }
       throw Error("Query returned HTTP "+response.status+".");
     }
     const data = await response.json();
@@ -37,11 +55,16 @@ async function run(query, render) {
     byId("status").textContent = data.matches.length+" results · "+data.expanded_edges+
       " edges examined"+(data.truncated?" · partial results":"");
   } catch (error) {
-    if (error.name !== "AbortError") byId("status").textContent = error.message;
+    if (!signal.aborted) byId("status").textContent = error.message;
   }
 }
-function select(node) {
-  request?.abort();
+function select(id) {
+  clearSelection();
+  run({op:"lookup",start:id},data=>{
+    if (data.matches.length) showEntity(data.matches[0].node);
+  });
+}
+function showEntity(node) {
   selected = node; byId("title").textContent=node.label;
   byId("identity").textContent=node.kind+" / "+node.id;
   const details=byId("properties"); details.replaceChildren();
@@ -50,12 +73,12 @@ function select(node) {
   for (const item of byId("entities").querySelectorAll("button")) item.setAttribute("aria-current",String(item.dataset.id===node.id));
 }
 function search(more=false) {
-  if (!more) {cursor=null;term=byId("text").value;byId("entities").replaceChildren();}
+  if (!more) {cursor=null;term=byId("text").value;byId("entities").replaceChildren();byId("more").hidden=true;clearSelection();}
   run({op:"search",text:term,limit:25,...(cursor?{after:cursor}:{})},data=>{
     for(const {node} of data.matches) {
       const item=make("li"),button=make("button",node.label);
       button.className="entity";button.dataset.id=node.id;const kind=make("span",node.kind);kind.className="kind";
-      button.append(kind);button.onclick=()=>select(node);item.append(button);byId("entities").append(item);
+      button.append(kind);button.onclick=()=>select(node.id);item.append(button);byId("entities").append(item);
     }
     cursor=data.next_after;byId("more").hidden=!cursor;
   });
@@ -103,7 +126,7 @@ function explore() {
         const li=make("li");li.append(make("code",edge.from+" → "+edge.kind+" → "+edge.to),make("br"),
           document.createTextNode([method,simulated?"simulated":"source observation",source,revision,locator].join(" · ")));steps.append(li);
       }
-      const button=make("button","Inspect entity");button.className="secondary";button.onclick=()=>select(node);
+      const button=make("button","Inspect entity");button.className="secondary";button.onclick=()=>select(node.id);
       box.append(steps,button);list.append(box);
     }
   });

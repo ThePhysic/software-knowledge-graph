@@ -19,9 +19,9 @@ Send JSON to `POST /v1/graph/query` with `Authorization: Bearer <token>`. An exa
 | neighbors, traverse | One-hop or bounded multi-hop breadth-first traversal, with optional direction and allowed edge kinds. |
 | paths | Return one shortest visible path between start and target within the depth bound. |
 | dependencies | Follow declared or resolved dependency edges. Use `direction: "in"` for reverse dependencies. Repository and component roots may expand outgoing containment to reach packages. |
-| impact, exposure | Follow incoming dependencies, containing components and repositories, artifact build and deployment relationships, and ownership. Exposure can start at a finding's outgoing affects edges. |
-| lineage | Follow deployment, artifact, pipeline, source revision, ownership, dependency and related work-item observations. |
-| ownership | Resolve teams by direct ownership or containment in an owning component or repository. |
+| impact, exposure | Follow incoming dependencies, artifact build and deployment observations, and ownership. Impact from a repository starts at its contained components. A commit can reach its modified manifest blobs, their current components, and outputs of builds tied to that commit. Exposure from a finding follows its outgoing affects edges. |
+| lineage | Follow the deployment's recorded release, producing build, built revision, version-specific dependencies and related work items. The path can identify the repository and its owners. Its mutable branch head and a service's current artifact are separate observations outside that release lineage. |
+| ownership | Resolve teams and organizations through direct ownership or containment in an owning component or repository. |
 | aggregate | Count distinct reachable nodes by kind within the specified bounds. Counts omit the start node and carry any traversal truncation flag. |
 | status | Return the authenticated view's published partition watermarks. |
 
@@ -41,7 +41,7 @@ Mount a policy directory and point `GRAPH_POLICY_FILE` to a JSON file within it.
 {"principals":[{"token_sha256":"<64 lowercase hex characters>","tenant":"example","scopes":["packages","payments"]}]}
 ```
 
-Every request rereads and validates the whole policy. Successful data queries recheck the grant immediately before response construction. A subsequent request therefore sees committed revocation. Data previously delivered to a client remains in that client's possession. The storage query includes the authenticated tenant and allowed scopes. Both endpoints must exist and be permitted before an edge enters the traversal index. Paths, discovery counts, evidence and watermarks derive from this authorized graph. Connectors must place labels, arbitrary source text, evidence and properties in scopes whose readers may read that source content. The graph cannot infer additional access rules embedded inside arbitrary prose.
+Every request rereads and validates the whole policy. Graph queries recheck the grant after computation, including when an entity was missing. A subsequent request therefore sees committed revocation. Data previously delivered to a client remains in that client's possession. The explorer performs an authenticated lookup on entity selection and clears its search, details, and diagram on disconnect or credential replacement. The storage query includes the authenticated tenant and allowed scopes. Both endpoints must exist and be permitted before an edge can be expanded. Paths, discovery counts, evidence and watermarks derive from this authorized graph. Connectors must place labels, arbitrary source text, evidence and properties in scopes whose readers may read that source content. The graph cannot infer additional access rules embedded inside arbitrary prose.
 
 `GRAPH_BIND` defaults to loopback on port 8080. Set `GRAPH_ALLOWED_ORIGINS` to a comma-separated list of exact trusted browser origins. Requests with an unrecognized Origin return 403. Browser clients use the same origin as the service. Protect nonlocal connections with TLS at ingress. `/health` reports process liveness and `/ready` checks the policy and graph storage. Service-wide Prometheus metrics at `/metrics` require a separate bearer credential selected by `GRAPH_METRICS_TOKEN_SHA256`.
 

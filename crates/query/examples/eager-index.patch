@@ -80,10 +80,10 @@
      }
  
      fn get(&self, id: &str) -> Result<&'a Node, QueryError> {
-@@ -290,9 +259,7 @@
-             if depth >= max_depth {
-                 continue;
-             }
+@@ -369,9 +338,7 @@
+                                 && edge.from == node.id
+                                 && edge.to == start.id
+                         })));
 -            let first = self.heads.get(node.id.as_str()).copied();
 -            for i in std::iter::successors(first, |&i| self.steps[i].next) {
 -                let step = &self.steps[i];

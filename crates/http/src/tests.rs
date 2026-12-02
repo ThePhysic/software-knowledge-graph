@@ -7,6 +7,10 @@ use tempfile::TempDir;
 use tower::ServiceExt;
 
 async fn setup() -> (Router, TempDir) {
+    let (app, dir) = setup_state().await;
+    (router(app), dir)
+}
+async fn setup_state() -> (Shared, TempDir) {
     let dir = TempDir::new().unwrap();
     let policy = dir.path().join("policy.json");
     let hash = hex::encode(Sha256::digest(b"fixture-token"));
@@ -17,16 +21,42 @@ async fn setup() -> (Router, TempDir) {
     .await
     .unwrap();
     (
-        router(Arc::new(App {
+        Arc::new(App {
             store: Store::from_env().unwrap(),
             policy,
             slots: Arc::new(Semaphore::new(2)),
             origins: vec!["http://localhost:8080".into()],
             metrics_token: None,
             metrics: Metrics::default(),
-        })),
+        }),
         dir,
     )
+}
+#[tokio::test]
+async fn in_flight_revocation_covers_negative_lookups() {
+    let (app, dir) = setup_state().await;
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        header::AUTHORIZATION,
+        "Bearer fixture-token".parse().unwrap(),
+    );
+    let grant = authenticate(&app, &headers).await.unwrap();
+    tokio::fs::write(dir.path().join("policy.json"), br#"{"principals":[]}"#)
+        .await
+        .unwrap();
+    for value in [
+        json!({"op":"lookup","start":"example/service/missing"}),
+        json!({"op":"status"}),
+    ] {
+        let outcome = execute(
+            &app,
+            &headers,
+            grant.clone(),
+            serde_json::from_value(value).unwrap(),
+        )
+        .await;
+        assert!(matches!(outcome, Err(Failure::Unauthorized)));
+    }
 }
 async fn post(
     app: &Router,
