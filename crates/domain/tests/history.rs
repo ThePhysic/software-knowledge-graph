@@ -51,6 +51,12 @@ fn identities_and_tenants_are_validated() {
     assert!(Graph::from_events(vec![e.clone(), other]).is_err());
     assert!(scope_of("repo/branch/feature%2Fx").is_some());
     assert!(scope_of("repo/branch/feature/x").is_none());
+    assert!(scope_of("repo/branch/%FF").is_none());
+    assert!(scope_of("repo/branch/%C3x%A9").is_none());
+    assert_eq!(
+        scope_of(&id("repo", NodeKind::Branch, "révision/✨")),
+        Some("repo")
+    );
     let mut wrong = e;
     wrong.scope = "other".into();
     assert!(wrong.validate().is_err());

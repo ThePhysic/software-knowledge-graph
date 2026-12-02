@@ -36,13 +36,17 @@ vocabulary!(Method { Observed=>"observed", Derived=>"derived", Inferred=>"inferr
 pub fn id(scope: &str, kind: NodeKind, key: &str) -> String {
     let mut result = format!("{scope}/{}/", kind.as_str());
     for byte in key.bytes() {
-        if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
+        if unreserved(byte) {
             result.push(byte as char);
         } else {
             write!(&mut result, "%{byte:02X}").expect("writing a string");
         }
     }
     result
+}
+
+fn unreserved(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || b"-._~".contains(&byte)
 }
 
 pub fn valid_scope(value: &str) -> bool {
@@ -67,6 +71,10 @@ fn parse_id(value: &str) -> Option<(&str, NodeKind)> {
     if key.is_empty() {
         return None;
     }
+    if key.iter().copied().all(unreserved) {
+        return Some((scope, kind));
+    }
+    let mut decoded_key = Vec::with_capacity(key.len());
     let mut i = 0;
     while i < key.len() {
         let b = key[i];
@@ -79,16 +87,19 @@ fn parse_id(value: &str) -> Option<(&str, NodeKind)> {
                 return None;
             }
             let decoded = u8::from_str_radix(std::str::from_utf8(digits).ok()?, 16).ok()?;
-            if decoded.is_ascii_alphanumeric() || b"-._~".contains(&decoded) {
+            if unreserved(decoded) {
                 return None;
             }
+            decoded_key.push(decoded);
             i += 3;
-        } else if b.is_ascii_alphanumeric() || b"-._~".contains(&b) {
+        } else if unreserved(b) {
+            decoded_key.push(b);
             i += 1;
         } else {
             return None;
         }
     }
+    std::str::from_utf8(&decoded_key).ok()?;
     Some((scope, kind))
 }
 pub fn scope_of(value: &str) -> Option<&str> {

@@ -5,8 +5,8 @@ use async_nats::{
     ConnectOptions, HeaderMap,
     jetstream::{
         self, AckKind, Message,
-        consumer::{AckPolicy, PullConsumer, pull},
-        stream::{Config, DiscardPolicy, Stream},
+        consumer::{AckPolicy, DeliverPolicy, PullConsumer, pull},
+        stream::{Config, DiscardPolicy, RetentionPolicy, StorageType, Stream},
     },
 };
 use futures_util::StreamExt;
@@ -16,7 +16,7 @@ use sha2::{Digest, Sha256};
 use tokio::io::AsyncReadExt;
 use tracing::{info, warn};
 
-use crate::{MAX_EVENT_BYTES, Store};
+use crate::{MAX_EVENT_BYTES, Store, encode_event, store::observation_row};
 
 const EVENTS: &str = "GRAPH_EVENTS_V1";
 const QUARANTINE: &str = "GRAPH_QUARANTINE_V1";
@@ -95,6 +95,24 @@ fn config(name: &str, subject: &str) -> Config {
     }
 }
 
+async fn stream(context: &jetstream::Context, name: &str, subject: &str) -> Result<Stream> {
+    let expected = config(name, subject);
+    let stream = context.get_or_create_stream(&expected).await?;
+    // The client returns existing resources by name even when their settings differ.
+    let actual = &stream.cached_info().config;
+    ensure!(
+        actual.subjects == expected.subjects
+            && actual.storage == StorageType::File
+            && actual.retention == RetentionPolicy::Limits
+            && actual.discard == DiscardPolicy::New
+            && actual.max_message_size == expected.max_message_size
+            && !actual.no_ack
+            && actual.subject_transform.is_none(),
+        "incompatible settings for durable graph stream {name}"
+    );
+    Ok(stream)
+}
+
 fn subject(event: &Event) -> String {
     let tenant = Sha256::digest(event.tenant.as_bytes());
     let scope = Sha256::digest(event.scope.as_bytes());
@@ -109,20 +127,13 @@ pub struct Publisher {
 impl Publisher {
     pub async fn connect() -> Result<Self> {
         let context = context().await?;
-        context
-            .get_or_create_stream(config(EVENTS, EVENT_SUBJECT))
-            .await?;
+        stream(&context, EVENTS, EVENT_SUBJECT).await?;
         Ok(Self { context })
     }
 
     #[tracing::instrument(name = "graph.ingestion.publish", skip_all)]
     pub async fn publish(&self, event: &Event) -> Result<u64> {
-        event.validate()?;
-        let bytes = serde_json::to_vec(event)?;
-        ensure!(
-            bytes.len() <= MAX_EVENT_BYTES,
-            "snapshot exceeds event byte limit"
-        );
+        let bytes = encode_event(event)?;
         let mut headers = HeaderMap::new();
         if let Some(parent) = graph_telemetry::traceparent() {
             headers.insert("traceparent", parent.as_str());
@@ -171,15 +182,11 @@ pub async fn replay(sequence: u64, quarantined: bool) -> Result<u64> {
     publisher.publish(&event).await
 }
 
-fn decode(message: &Message) -> Result<Event> {
-    ensure!(message.payload.len() <= MAX_EVENT_BYTES, "oversized event");
-    let event: Event = serde_json::from_slice(&message.payload)?;
-    event.validate()?;
-    ensure!(
-        subject(&event) == message.subject.as_str(),
-        "routing scope mismatch"
-    );
-    Ok(event)
+fn decode_row(route: &str, payload: &[u8]) -> Result<Vec<u8>> {
+    ensure!(payload.len() <= MAX_EVENT_BYTES, "oversized event");
+    let event: Event = serde_json::from_slice(payload)?;
+    ensure!(subject(&event) == route, "routing scope mismatch");
+    observation_row(&event)
 }
 
 async fn quarantine(
@@ -190,7 +197,10 @@ async fn quarantine(
     let info = message.info().map_err(anyhow::Error::from_boxed)?;
     let mut headers = HeaderMap::new();
     let sequence = info.stream_sequence.to_string();
-    let key = format!("{EVENTS}-{sequence}");
+    let key = format!(
+        "{EVENTS}-{sequence}-{}",
+        info.published.unix_timestamp_nanos()
+    );
     headers.insert("Nats-Msg-Id", key.as_str());
     headers.insert("Graph-Source-Sequence", sequence.as_str());
     headers.insert("Graph-Original-Subject", message.subject.as_str());
@@ -216,7 +226,7 @@ async fn quarantine(
 }
 
 async fn consumer(stream: &Stream) -> Result<PullConsumer> {
-    Ok(stream
+    let consumer: PullConsumer = stream
         .get_or_create_consumer(
             CONSUMER,
             pull::Config {
@@ -230,7 +240,20 @@ async fn consumer(stream: &Stream) -> Result<PullConsumer> {
                 ..Default::default()
             },
         )
-        .await?)
+        .await?;
+    let actual = &consumer.cached_info().config;
+    ensure!(
+        actual.durable_name.as_deref() == Some(CONSUMER)
+            && actual.ack_policy == AckPolicy::Explicit
+            && actual.deliver_policy == DeliverPolicy::All
+            && actual.max_deliver == -1
+            && actual.filter_subject == EVENT_SUBJECT
+            && actual.filter_subjects.is_empty()
+            && (1..=128).contains(&actual.max_ack_pending)
+            && !actual.headers_only,
+        "incompatible settings for durable graph consumer {CONSUMER}"
+    );
+    Ok(consumer)
 }
 
 fn setting(key: &str, default: usize, max: usize) -> Result<usize> {
@@ -260,12 +283,8 @@ impl Worker {
         let store = Store::from_env()?;
         store.init().await?;
         let context = context().await?;
-        let events = context
-            .get_or_create_stream(config(EVENTS, EVENT_SUBJECT))
-            .await?;
-        context
-            .get_or_create_stream(config(QUARANTINE, DLQ_SUBJECT))
-            .await?;
+        let events = stream(&context, EVENTS, EVENT_SUBJECT).await?;
+        stream(&context, QUARANTINE, DLQ_SUBJECT).await?;
         let consumer = consumer(&events).await?;
         Ok(Self {
             store,
@@ -307,16 +326,27 @@ impl Worker {
                     linked = true;
                 }
             }
-            match decode(&message) {
-                Ok(event) => valid.push((event, message)),
-                Err(_) => quarantine(&self.context, &message, "invalid_event").await?,
+            match decode_row(message.subject.as_str(), &message.payload) {
+                Ok(row) => valid.push((row, message)),
+                Err(_) => {
+                    if let Err(error) = quarantine(&self.context, &message, "invalid_event").await {
+                        warn!(%error, "quarantine unavailable; leaving invalid delivery pending");
+                    }
+                }
             }
         }
+        self.persist(valid).await
+    }
+
+    async fn persist(&self, valid: Vec<(Vec<u8>, Message)>) -> Result<()> {
         if valid.is_empty() {
             return Ok(());
         }
-        let events: Vec<_> = valid.iter().map(|(event, _)| event).collect();
-        match self.store.write_batch(&events).await {
+        let mut rows = Vec::with_capacity(valid.iter().map(|(row, _)| row.len()).sum());
+        for (row, _) in &valid {
+            rows.extend_from_slice(row);
+        }
+        match self.store.insert_rows(rows).await {
             Ok(()) => {
                 for (_, message) in &valid {
                     let info = message.info().map_err(anyhow::Error::from_boxed)?;
@@ -332,33 +362,48 @@ impl Worker {
                     tokio::time::sleep(self.ack_delay).await;
                 }
                 for (_, message) in &valid {
-                    message
-                        .double_ack()
-                        .await
-                        .map_err(anyhow::Error::from_boxed)?;
+                    if let Err(error) = message.double_ack().await {
+                        warn!(%error, "acknowledgment unconfirmed; delivery can be retried");
+                    }
                 }
-                info!(
-                    events = valid.len(),
-                    "index batch committed and acknowledged"
-                );
+                info!(events = valid.len(), "index batch committed");
             }
             Err(err) => {
                 warn!(error = %err, events = valid.len(), "storage write failed");
-                for (_, message) in &valid {
-                    let delivered = message.info().map_err(anyhow::Error::from_boxed)?.delivered;
-                    if delivered >= self.attempts as i64 {
-                        quarantine(&self.context, message, "storage_retry_exhausted").await?;
-                    } else {
-                        let delay = Duration::from_secs(1 << delivered.clamp(0, 5));
-                        message
-                            .ack_with(AckKind::Nak(Some(delay)))
-                            .await
-                            .map_err(anyhow::Error::from_boxed)?;
+                let multiple = valid.len() > 1;
+                for (row, message) in valid {
+                    if let Err(error) = self.handle_write_failure(row, &message, multiple).await {
+                        warn!(%error, "delivery disposition unconfirmed; retry remains pending");
                     }
                 }
             }
         }
         Ok(())
+    }
+
+    async fn handle_write_failure(
+        &self,
+        row: Vec<u8>,
+        message: &Message,
+        multiple: bool,
+    ) -> Result<()> {
+        let delivered = message.info().map_err(anyhow::Error::from_boxed)?.delivered;
+        if delivered < self.attempts as i64 {
+            let delay = Duration::from_secs(1 << delivered.clamp(0, 5));
+            return message
+                .ack_with(AckKind::Nak(Some(delay)))
+                .await
+                .map_err(anyhow::Error::from_boxed);
+        }
+        // A failed batch does not identify the rejected row. Before quarantining
+        // a last-attempt delivery, give it an independent write and acknowledgment.
+        if multiple && self.store.insert_rows(row).await.is_ok() {
+            return message
+                .double_ack()
+                .await
+                .map_err(anyhow::Error::from_boxed);
+        }
+        quarantine(&self.context, message, "storage_retry_exhausted").await
     }
 }
 
@@ -425,6 +470,58 @@ mod tests {
     use super::*;
     use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
+    #[test]
+    fn canonical_size_is_checked_before_batching_external_envelopes() -> Result<()> {
+        let mut payload = serde_json::json!({
+            "schema_version":1,"tenant":"test","scope":"delivery","partition":"data",
+            "version":1,"event_id":"compact","occurred_at":"2025-06-01T09:05:00Z",
+            "nodes": (0..128).map(|i| serde_json::json!({
+                "id": format!("delivery/component/{i}"), "kind":"component", "label":""
+            })).collect::<Vec<_>>(), "edges":[]
+        });
+        let label_size = (MAX_EVENT_BYTES - serde_json::to_vec(&payload)?.len()) / 128;
+        for node in payload["nodes"].as_array_mut().unwrap() {
+            node["label"] = "x".repeat(label_size).into();
+        }
+        let raw = serde_json::to_vec(&payload)?;
+        assert!(raw.len() <= MAX_EVENT_BYTES);
+        let event: Event = serde_json::from_slice(&raw)?;
+        event.validate()?;
+        assert!(
+            decode_row(&subject(&event), &raw)
+                .unwrap_err()
+                .to_string()
+                .contains("byte limit")
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the project's JetStream service"]
+    async fn existing_incompatible_broker_resources_fail_closed() -> Result<()> {
+        let unique = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
+        let name = format!("COMPAT_{unique}");
+        let route = format!("test.config.{unique}");
+        let ctx = context().await?;
+        let settings = Config {
+            storage: StorageType::Memory,
+            ..config(&name, &route)
+        };
+        let existing = ctx.create_stream(settings).await?;
+        assert!(stream(&ctx, &name, &route).await.is_err());
+        existing
+            .create_consumer(pull::Config {
+                durable_name: Some(CONSUMER.into()),
+                ack_policy: AckPolicy::All,
+                filter_subject: route,
+                ..Default::default()
+            })
+            .await?;
+        assert!(consumer(&existing).await.is_err());
+        ctx.delete_stream(name).await?;
+        Ok(())
+    }
+
     #[tokio::test]
     #[ignore = "requires the project's JetStream and ClickHouse services"]
     async fn redelivery_after_write_before_ack_and_invalid_quarantine() -> Result<()> {
@@ -444,6 +541,7 @@ mod tests {
         let publisher = Publisher::connect().await?;
         let ctx = context().await?;
         let events = ctx.get_stream(EVENTS).await?;
+        consumer(&events).await?;
         let quarantine = ctx
             .get_or_create_stream(config(QUARANTINE, DLQ_SUBJECT))
             .await?;
@@ -473,7 +571,9 @@ mod tests {
                 .map_err(anyhow::Error::from_boxed)?;
             let info = first.info().map_err(anyhow::Error::from_boxed)?;
             assert_eq!((info.stream_sequence, info.delivered), (seq, 1));
-            store.write(&decode(&first)?).await?;
+            store
+                .insert_rows(decode_row(first.subject.as_str(), &first.payload)?)
+                .await?;
             // Dropping the delivery and consumer after insertion recreates a lost acknowledgment.
         }
         drop(inbox);
@@ -526,11 +626,62 @@ mod tests {
             .sequence;
         worker.step().await?;
         assert!(worker.consumer.info().await?.ack_floor.stream_sequence >= bad_seq);
+        // One rejected row must not quarantine a healthy neighbor just because
+        // both happened to share their last allowed write attempt.
+        let mut rejected = event.clone();
+        rejected.event_id = "reject-me".into();
+        let rejected_seq = publisher.publish(&rejected).await?;
+        let mut healthy = event.clone();
+        healthy.version += 1;
+        healthy.event_id = "healthy".into();
+        let healthy_seq = publisher.publish(&healthy).await?;
+        let mut messages = worker
+            .consumer
+            .batch()
+            .max_messages(2)
+            .expires(Duration::from_secs(2))
+            .messages()
+            .await?;
+        let mut batch = Vec::new();
+        while let Some(delivery) = messages.next().await {
+            let message = delivery.map_err(anyhow::Error::from_boxed)?;
+            let row = if message
+                .info()
+                .map_err(anyhow::Error::from_boxed)?
+                .stream_sequence
+                == rejected_seq
+            {
+                // Exercise a real ClickHouse insert rejection without changing its schema.
+                b"invalid-storage-row\n".to_vec()
+            } else {
+                decode_row(message.subject.as_str(), &message.payload)?
+            };
+            batch.push((row, message));
+        }
+        assert_eq!(batch.len(), 2);
+        worker.attempts = 1;
+        worker.persist(batch).await?;
+        assert!(worker.consumer.info().await?.ack_floor.stream_sequence >= healthy_seq);
+        assert_eq!(
+            store.current(&tenant, &["delivery".into()]).await?,
+            [healthy]
+        );
         let mut dlq = quarantine;
         let state = dlq.info().await?.state.clone();
         let mut copied = false;
+        let mut isolated = false;
         for i in (state.first_sequence..=state.last_sequence).rev().take(128) {
             let raw = dlq.get_raw_message(i).await?;
+            if let Some(original) = raw.headers.get("Graph-Source-Sequence") {
+                assert_ne!(original.as_str(), healthy_seq.to_string());
+                if original.as_str() == rejected_seq.to_string() {
+                    assert_eq!(
+                        raw.headers.get("Graph-Reason").unwrap().as_str(),
+                        "storage_retry_exhausted"
+                    );
+                    isolated = true;
+                }
+            }
             if raw
                 .headers
                 .get("Graph-Source-Sequence")
@@ -539,9 +690,9 @@ mod tests {
                 assert_eq!(raw.payload.as_ref(), b"invalid-json");
                 assert!(replay(i, true).await.is_err());
                 copied = true;
-                break;
             }
         }
+        assert!(isolated, "storage-rejected row should be quarantined");
         assert!(copied, "quarantine copy missing");
         events.delete_consumer(&name).await?;
         Ok(())

@@ -7,7 +7,7 @@ use reqwest::{Client, RequestBuilder, Url};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::MAX_EVENT_BYTES;
+use crate::encode_event;
 
 const MAX_RESPONSE: usize = 16 * 1024 * 1024;
 const MAX_PARTITIONS: usize = 4096;
@@ -33,6 +33,16 @@ struct Published {
     #[serde(flatten)]
     event: Event,
     conflict: u8,
+}
+
+/// Validate and encode a complete storage row before it joins a worker batch.
+/// A compact external envelope can grow when serde fills omitted default fields.
+pub(crate) fn observation_row(event: &Event) -> Result<Vec<u8>> {
+    let encoded = encode_event(event)?;
+    let digest = format!("{:x}", Sha256::digest(encoded));
+    let mut row = serde_json::to_vec(&Observation { event, digest })?;
+    row.push(b'\n');
+    Ok(row)
 }
 
 impl Store {
@@ -133,16 +143,13 @@ impl Store {
         }
         let mut rows = Vec::new();
         for &event in events {
-            event.validate()?;
-            let encoded = serde_json::to_vec(event)?;
-            ensure!(
-                encoded.len() <= MAX_EVENT_BYTES,
-                "snapshot exceeds event byte limit"
-            );
-            let digest = format!("{:x}", Sha256::digest(encoded));
-            serde_json::to_writer(&mut rows, &Observation { event, digest })?;
-            rows.push(b'\n');
+            rows.extend(observation_row(event)?);
         }
+        self.insert_rows(rows).await
+    }
+
+    #[tracing::instrument(name = "graph.storage.insert", skip_all)]
+    pub(crate) async fn insert_rows(&self, rows: Vec<u8>) -> Result<()> {
         let request = self
             .request()
             .query(&[
