@@ -175,14 +175,29 @@ impl Event {
             );
         }
         for edge in &self.edges {
-            let from = scope_of(&edge.from);
-            let to = scope_of(&edge.to);
+            let (from_scope, from_kind) =
+                parse_id(&edge.from).ok_or_else(|| anyhow::anyhow!("invalid source endpoint"))?;
+            let (to_scope, to_kind) =
+                parse_id(&edge.to).ok_or_else(|| anyhow::anyhow!("invalid target endpoint"))?;
             ensure!(
-                from.is_some()
-                    && to.is_some()
-                    && (from == Some(&self.scope) || to == Some(&self.scope)),
-                "invalid edge endpoints or owner"
+                from_scope == self.scope || to_scope == self.scope,
+                "edge has no endpoint in its owning scope"
             );
+            let valid = match edge.kind {
+                EdgeKind::Affects => from_kind == NodeKind::SecurityFinding,
+                EdgeKind::OwnedBy => matches!(to_kind, NodeKind::Team | NodeKind::Organization),
+                EdgeKind::RunsIn => to_kind == NodeKind::Environment,
+                EdgeKind::Builds => {
+                    matches!(from_kind, NodeKind::Job | NodeKind::Pipeline)
+                        && to_kind == NodeKind::Artifact
+                }
+                EdgeKind::Deploys => {
+                    from_kind == NodeKind::Deployment
+                        && matches!(to_kind, NodeKind::Artifact | NodeKind::Service)
+                }
+                _ => true,
+            };
+            ensure!(valid, "relationship type disagrees with its endpoint types");
             ensure!(
                 [
                     &edge.evidence.source,

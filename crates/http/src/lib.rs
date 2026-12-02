@@ -323,8 +323,14 @@ pub async fn serve() -> Result<()> {
         metrics_token.as_deref().is_none_or(valid_digest),
         "invalid metrics credential digest"
     );
-    let slots: usize = env::var("GRAPH_QUERY_SLOTS").unwrap_or_else(|_|"4".into()).parse().context("invalid GRAPH_QUERY_SLOTS")?;
-    anyhow::ensure!((1..=64).contains(&slots),"GRAPH_QUERY_SLOTS must be 1 through 64");
+    let slots: usize = env::var("GRAPH_QUERY_SLOTS")
+        .unwrap_or_else(|_| "4".into())
+        .parse()
+        .context("invalid GRAPH_QUERY_SLOTS")?;
+    anyhow::ensure!(
+        (1..=64).contains(&slots),
+        "GRAPH_QUERY_SLOTS must be 1 through 64"
+    );
     let app = Arc::new(App {
         store: Store::from_env()?,
         policy,

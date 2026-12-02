@@ -55,3 +55,23 @@ fn identities_and_tenants_are_validated() {
     wrong.scope = "other".into();
     assert!(wrong.validate().is_err());
 }
+
+#[test]
+fn build_evidence_requires_a_job_or_pipeline_and_an_artifact() {
+    let mut e = record(1, "main");
+    e.edges.push(Edge {
+        from: e.nodes[0].id.clone(),
+        to: id("repo", NodeKind::Artifact, "v1"),
+        kind: EdgeKind::Builds,
+        evidence: Evidence {
+            source: "fixture".into(),
+            revision: "1".into(),
+            locator: "job result".into(),
+            method: Method::Observed,
+            simulated: true,
+        },
+    });
+    assert!(e.validate().is_err());
+    e.edges[0].from = id("repo", NodeKind::Job, "test");
+    assert!(e.validate().is_ok());
+}

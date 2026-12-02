@@ -2,6 +2,8 @@
 
 Open the local explorer at the Compose URL, enter your issued bearer token, search for a package, and select a result. Expand its neighborhood, inspect an edge's source and revision, or trace a path to another canonical ID. Tokens live in page memory for the current session. The explorer submits its queries to the same authenticated endpoint used by the CLI. See the machine-readable contract at `GET /openapi.json`.
 
+The live Chromium smoke test exercised sign-in, search for the ledger artifact, neighborhood rendering, edge evidence, publication freshness and disconnect on the populated Compose demo. To repeat it, use Node with Playwright and its Chromium distribution installed, then run `node frontend/smoke.cjs` from the repository root. `GRAPH_DEMO_URL` selects another loopback demo port. `PLAYWRIGHT_MODULE` can select an existing Playwright installation.
+
 ## HTTP
 
 Send JSON to `POST /v1/graph/query` with `Authorization: Bearer <token>`. An example request for the impact on production after changing a package is shown below. Supply an ID returned by search.
@@ -27,7 +29,9 @@ The default traversal depth is six and the default result count is 50. Maximums 
 
 Requests specify a depth-bounded neighborhood. A reached depth bound completes that neighborhood. Extra matches beyond the result count, or exhausted edge, vertex, or traversal-time budgets, set `truncated`. The engine visits at most 10,000 unique nodes and examines at most 50,000 visible directed steps per traversal. The in-memory walk runs with a two-second deadline, with four concurrent query slots per process and a 15-second service timeout including storage. The storage client additionally limits bytes and partitions hydrated. Query capacity exhaustion returns HTTP 429 and unavailable policy or storage returns HTTP 503. A missing or inaccessible start or target uses the same HTTP 404 response.
 
-Each result includes published source-partition versions and source observation times. These values identify the data actually used. An upstream event may still be queued; data can be incomplete even when the query completed within its limits. Operator backlog and worker telemetry supply the ingestion perspective.
+Configure the process-wide concurrency limit with `GRAPH_QUERY_SLOTS` (1–64, default 4). The structured response has a 1 MiB budget, including JSON-escaped labels, properties and evidence repeated along result paths. Up to 128 KiB may be used for published watermarks. `output_limited` marks omitted data, including a single match too large to return. `freshness_truncated` marks omitted watermarks. Search resumes after the last returned ID, or after the skipped oversized entity when a single entity exhausts the whole page. MCP's duplicate text-plus-structured encoding incurs additional bounded transport overhead.
+
+Each result includes published source-partition versions and source observation times. These values identify the data actually used. An upstream event may still be queued. Data can be incomplete even when the query completed within its limits. Operator backlog and worker telemetry supply the ingestion perspective.
 
 ## Authorization and service identities
 

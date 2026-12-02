@@ -41,6 +41,7 @@ async function run(query, render) {
   }
 }
 function select(node) {
+  request?.abort();
   selected = node; byId("title").textContent=node.label;
   byId("identity").textContent=node.kind+" / "+node.id;
   const details=byId("properties"); details.replaceChildren();

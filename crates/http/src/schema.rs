@@ -39,12 +39,12 @@ pub(super) fn openapi() -> Value {
     json!({"openapi":"3.1.0","info":{"title":"Software Knowledge Graph","version":"1.0"},
     "components":{"securitySchemes":{"bearer":{"type":"http","scheme":"bearer"}},
     "schemas":{"GraphQuery":query(None),"QueryResult":{
-        "type":"object","required":["matches","counts","truncated","freshness","source_text_policy","expanded_edges"],
+        "type":"object","required":["matches","counts","truncated","output_limited","freshness_truncated","freshness","source_text_policy","expanded_edges"],
         "properties":{
             "matches":{"type":"array","items":{"type":"object","required":["node","path"],"properties":{
                 "node":{"$ref":"#/components/schemas/Node"},"path":{"type":"array","items":{"$ref":"#/components/schemas/Edge"}}}}},
             "counts":{"type":"object","additionalProperties":{"type":"integer"}},
-            "truncated":{"type":"boolean"},"next_after":{"type":["string","null"]},
+            "truncated":{"type":"boolean"},"output_limited":{"type":"boolean"},"freshness_truncated":{"type":"boolean"},"next_after":{"type":["string","null"]},
             "expanded_edges":{"type":"integer"},"source_text_policy":{"type":"string"},
             "freshness":{"type":"array","items":{"type":"object","required":["scope","partition","version","occurred_at"],
                 "properties":{"scope":{"type":"string"},"partition":{"type":"string"},"version":{"type":"integer"},"occurred_at":{"type":"string","format":"date-time"}}}}

@@ -7,6 +7,8 @@ const assert = require("node:assert/strict");
 async function main() {
   const url = new URL(process.env.GRAPH_DEMO_URL || "http://127.0.0.1:8787");
   assert(["127.0.0.1", "localhost", "[::1]"].includes(url.hostname), "local demo required");
+  const spec=await fetch(new URL("/openapi.json",url),{redirect:"error"});
+  assert.equal((await spec.json()).info.title,"Software Knowledge Graph","expected local graph API");
   const tokens = JSON.parse(readFileSync(join(__dirname,"..",".lab","tokens.json"),"utf8"));
   const browser = await chromium.launch({headless:true});
   try {
@@ -18,7 +20,7 @@ async function main() {
     await page.getByRole("button",{name:"Connect",exact:true}).click();
     await page.getByLabel("Find an entity").fill("ledger");
     await page.getByRole("button",{name:"Search",exact:true}).click();
-    const result = page.locator(".entity").first();
+    const result = page.locator('.entity[data-id*="/artifact/"]').first();
     await result.click();
     const selectedId=await result.getAttribute("data-id");
     assert((await page.locator("#identity").textContent()).includes(selectedId));
