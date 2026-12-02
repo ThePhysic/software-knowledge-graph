@@ -198,7 +198,7 @@ fn public_hexyl_release() {
     let dir = std::env::var("SKG_HEXYL_CHECKOUT").expect("path to hexyl v0.16.0");
     let dir = Path::new(&dir);
     let sha = "abc20a380c8c2d9d76c1976222725d3211cef809";
-    let previous = git(dir, &["rev-parse", &format!("{sha}^")]);
+    let previous = graph_connectors::resolve_commit(dir, &format!("{sha}^")).unwrap();
     let mut history = git_events(dir, "public", "hexyl", &previous, None, 1).unwrap();
     let incremental = git_events(dir, "public", "hexyl", sha, Some(&previous), 2).unwrap();
     let updated = incremental.len();

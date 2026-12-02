@@ -34,6 +34,8 @@ Relative paths resolve from the configuration file. The default revision is HEAD
 
 Deploy one active scheduler/writer per tenant and scope. This version has no distributed scheduler election. The watcher reads the published `sync:git` checkpoint and Git partitions before assigning a generation one above their maximum. An interrupted newer partition with an older checkpoint triggers a rebuild at a fresh generation. Distinct contents at the same generation cause a read error and need operator reconciliation. SIGTERM or Ctrl-C cancels polling. Incomplete writes are recoverable from published state after restart.
 
+With the Compose worker running, reproduce the live watcher check using `docker compose run --rm verify cargo test --locked -p skg live_watcher_tracks_ref_and_recovers_after_restart -- --ignored --nocapture`. The test starts polling before a disposable checkout exists, observes the initial and next revisions, stops polling, and commits two more changes. On restart the watcher restored the updated manifest and all four commits. The recorded checkpoint generations were 1, 2 and 3.
+
 ## GitLab activity
 
 `sync-gitlab` reads the project and paginates merge requests and pipelines through GitLab REST v4. It records proposed heads separately from observed merge commits, and records pipeline status and source revision. A scope can contain a repository and pipeline observations before its checkout arrives. Edges to commits resolve when the matching commit becomes visible. [GitLab merge requests](https://docs.gitlab.com/api/merge_requests/) · [GitLab pipelines](https://docs.gitlab.com/api/pipelines/)
@@ -50,6 +52,8 @@ The connector tests also run independently of JetStream and ClickHouse, so their
 | --- | --- |
 | [sharkdp/hexyl v0.16.0](https://github.com/sharkdp/hexyl/commit/abc20a380c8c2d9d76c1976222725d3211cef809), depth 8 | 97 nodes, 160 edges and 68 lockfile package versions. Ingesting the parent and incrementally updating to the release changed two partitions and produced the same logical nodes and edges as a clean release rebuild. |
 | [pages/plain-html](https://gitlab.com/pages/plain-html), GitLab project 694920 | 392 merge requests, 13 pipelines and 819 relationship observations before endpoint resolution. Latest source activity returned was 2026-10-24 21:14:53.706 UTC. These live counts can change. |
+
+The pinned hexyl test also passed as Linux UID 65534 reading a checkout owned by root. The Git subprocess trusts the canonical directory selected by the operator for that invocation so a read-only mount can retain its original ownership.
 
 Run from the workspace root with Rust and Git available. The GitLab check uses public API access without credentials.
 

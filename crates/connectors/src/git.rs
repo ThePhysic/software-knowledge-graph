@@ -13,11 +13,44 @@ const MAX_CARGO_BLOB: u64 = 4 * 1024 * 1024;
 type Tree = BTreeMap<String, String>;
 
 fn git(repo: &Path, args: &[&str], limit: u64) -> Result<Vec<u8>> {
+    let root = repo
+        .canonicalize()
+        .context("resolve selected Git checkout")?;
+    ensure!(
+        root.join(".git").exists()
+            || (root.join("HEAD").is_file() && root.join("objects").is_dir()),
+        "select a checkout or bare Git repository root"
+    );
+    let safe = root
+        .to_str()
+        .context("selected checkout requires a UTF-8 path")?;
+    #[cfg(windows)]
+    let safe = {
+        let path = safe.replace('\\', "/");
+        if let Some(unc) = path.strip_prefix("//?/UNC/") {
+            format!("//{unc}")
+        } else {
+            path.trim_start_matches("//?/").to_owned()
+        }
+    };
+    ensure!(
+        !safe.ends_with("/*"),
+        "select a checkout with an explicit directory name"
+    );
     let mut child = Command::new("git")
         .arg("--no-replace-objects")
+        // A read-only bind mount can be owned by a different UID. Reset inherited exceptions
+        // and trust only the selected repository for the lifetime of this Git command.
+        .args(["-c", "safe.directory=", "-c"])
+        .arg(format!("safe.directory={safe}"))
         .arg("-C")
-        .arg(repo)
+        .arg(&root)
         .args(args)
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_WORK_TREE")
+        .env_remove("GIT_COMMON_DIR")
+        .env_remove("GIT_OBJECT_DIRECTORY")
+        .env_remove("GIT_ALTERNATE_OBJECT_DIRECTORIES")
         .env("GIT_NO_LAZY_FETCH", "1")
         .env("GIT_TERMINAL_PROMPT", "0")
         .stdin(Stdio::null())
