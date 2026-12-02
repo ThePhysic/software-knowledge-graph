@@ -5,7 +5,7 @@ edition = "2024"
 
 [dependencies]
 anyhow = "1"
-chrono = "0.4"
+time = { version = "0.3", features = ["parsing", "formatting"] }
 globset = "0.4"
 graph-domain = { path = "../domain" }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }

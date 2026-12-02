@@ -43,9 +43,9 @@ fn server(
 const PROJECT: &str =
     r#"{"id":17,"path_with_namespace":"demo/wallet","last_activity_at":"2025-04-12T00:00:00Z"}"#;
 const OPEN: &str = r#"[{"iid":1,"state":"opened","sha":"abc","merge_commit_sha":"wrong","updated_at":"2025-04-11T00:00:00Z"}]"#;
-const MERGED: &str = r#"[{"iid":2,"state":"merged","sha":"abc","merge_commit_sha":"def","updated_at":"2025-04-12T00:00:00Z"}]"#;
+const MERGED: &str = r#"[{"iid":2,"state":"merged","sha":"abc","merge_commit_sha":"def","updated_at":"2025-04-12T03:00:00+04:00"}]"#;
 const PIPELINES: &str =
-    r#"[{"id":7,"sha":"def","status":"success","updated_at":"2025-04-12T01:00:00Z"}]"#;
+    r#"[{"id":7,"sha":"def","status":"success","updated_at":"2025-04-12T01:00:00.1Z"}]"#;
 
 #[tokio::test]
 async fn paginates_retries_and_distinguishes_proposals_from_merges() {
@@ -80,6 +80,7 @@ async fn paginates_retries_and_distinguishes_proposals_from_merges() {
         1
     );
     assert_eq!(event.partition, "gitlab:activity");
+    assert_eq!(event.occurred_at, "2025-04-12T01:00:00.100+00:00");
     assert!(event.edges.iter().all(|e| !e.to.ends_with("/wrong")));
     assert!(
         !serde_json::to_string(event)

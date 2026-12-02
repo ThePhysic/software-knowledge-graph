@@ -13,9 +13,21 @@ pub async fn wait_visible(store: &Store, events: &[Event]) -> Result<()> {
     }
     let until = Instant::now() + Duration::from_secs(75);
     loop {
-        let view = store
+        let view = match store
             .current(&events[0].tenant, std::slice::from_ref(&events[0].scope))
-            .await?;
+            .await
+        {
+            Ok(view) => view,
+            // A higher authoritative publication may still be replacing a conflicted
+            // partition, or storage may be reconnecting. Never checkpoint a failed read.
+            Err(error) if Instant::now() >= until => {
+                return Err(error.context("waiting for a readable publication"));
+            }
+            Err(_) => {
+                tokio::time::sleep(Duration::from_millis(250)).await;
+                continue;
+            }
+        };
         let mut complete = true;
         for e in events {
             let seen = view.iter().find(|v| v.partition == e.partition);

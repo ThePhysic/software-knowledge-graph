@@ -13,6 +13,7 @@ use futures_util::StreamExt;
 use graph_domain::Event;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
+use tokio::io::AsyncReadExt;
 use tracing::{info, warn};
 
 use crate::{MAX_EVENT_BYTES, Store};
@@ -35,16 +36,44 @@ async fn context() -> Result<jetstream::Context> {
             && parsed.fragment().is_none(),
         "NATS_URL must name a single NATS or TLS endpoint without credentials"
     );
-    let options = match (
-        env::var("NATS_TOKEN").ok(),
-        env::var("NATS_CREDENTIALS").ok(),
-    ) {
-        (Some(_), Some(_)) => bail!("configure one NATS authentication method"),
-        (Some(token), None) => ConnectOptions::with_token(token),
-        (None, Some(path)) => ConnectOptions::with_credentials_file(path)
-            .await
-            .map_err(|_| anyhow::anyhow!("could not load NATS credentials file"))?,
-        (None, None) => ConnectOptions::new(),
+    ensure!(
+        env::var_os("NATS_CREDENTIALS").is_none(),
+        "NKey .creds files are unsupported; configure NATS_TOKEN or NATS_TOKEN_FILE"
+    );
+    let token = match (env::var_os("NATS_TOKEN"), env::var_os("NATS_TOKEN_FILE")) {
+        (Some(_), Some(_)) => bail!("configure only one of NATS_TOKEN and NATS_TOKEN_FILE"),
+        (Some(raw), None) => Some(
+            raw.into_string()
+                .map_err(|_| anyhow::anyhow!("NATS_TOKEN must be UTF-8"))?,
+        ),
+        (None, Some(path)) => {
+            let mut text = String::new();
+            tokio::fs::File::open(path)
+                .await
+                .context("could not open NATS_TOKEN_FILE")?
+                .take(16_385)
+                .read_to_string(&mut text)
+                .await
+                .context("could not read NATS_TOKEN_FILE")?;
+            ensure!(text.len() <= 16_384, "NATS_TOKEN_FILE exceeds 16 KiB");
+            let body = text
+                .strip_suffix("\r\n")
+                .or_else(|| text.strip_suffix('\n'))
+                .unwrap_or(&text);
+            Some(body.to_owned())
+        }
+        (None, None) => None,
+    };
+    let options = if let Some(token) = token {
+        ensure!(
+            !token.trim().is_empty()
+                && token.len() <= 16_384
+                && !token.chars().any(char::is_control),
+            "invalid NATS service token"
+        );
+        ConnectOptions::with_token(token)
+    } else {
+        ConnectOptions::new()
     };
     let client = options
         .connection_timeout(Duration::from_secs(4))
@@ -481,6 +510,15 @@ mod tests {
             since.elapsed().as_millis()
         );
 
+        let replayed_seq = replay(seq, false).await?;
+        assert!(replayed_seq > seq);
+        worker.step().await?;
+        assert!(worker.consumer.info().await?.ack_floor.stream_sequence >= replayed_seq);
+        assert_eq!(
+            store.current(&tenant, &["delivery".into()]).await?,
+            std::slice::from_ref(&event)
+        );
+
         let bad_seq = ctx
             .publish(subject(&event), "invalid-json".into())
             .await?
@@ -499,6 +537,7 @@ mod tests {
                 .is_some_and(|v| v.as_str() == bad_seq.to_string())
             {
                 assert_eq!(raw.payload.as_ref(), b"invalid-json");
+                assert!(replay(i, true).await.is_err());
                 copied = true;
                 break;
             }

@@ -18,7 +18,7 @@ The read path checks tenant and allowed scopes before reading graph rows. SQL va
 
 ## Broker and worker
 
-The file-backed `GRAPH_EVENTS_V1` stream holds subjects `graph.events.v1.<sha256(tenant)>.<sha256(scope)>`. Source connectors operate under service identities. The worker validates the envelope against its subject before any storage write. Native NATS permissions can restrict source-specific publishers to the allowed subject hashes. A trusted bootstrap identity can provision streams before provisioning accounts with narrow stream lookup and publish rights. Transport communication supports a NATS token or credentials file. Restrict the dedicated quarantine subject and stream API to infrastructure operators because quarantined payloads may contain source text.
+The file-backed `GRAPH_EVENTS_V1` stream holds subjects `graph.events.v1.<sha256(tenant)>.<sha256(scope)>`. Source connectors operate under service identities. The worker validates the envelope against its subject before any storage write. Native NATS permissions can restrict source-specific publishers to the allowed subject hashes. A trusted bootstrap identity can provision streams before provisioning accounts with narrow stream lookup and publish rights. Transport authentication accepts a service token from the environment or a secret-mounted file. Use `tls://` for connections outside the isolated local network. JWT/NKey `.creds` files require a signer dependency excluded from this build; setting `NATS_CREDENTIALS` causes startup to fail before connecting. Restrict the dedicated quarantine subject and stream API to infrastructure operators because quarantined payloads may contain source text.
 
 The explicit-ack durable `graph-index-v1` has at most 128 unacknowledged deliveries. Each worker pulls one batch at a time, capped at 4 MiB. Replica workers share the durable. ClickHouse writes precede broker-confirmed acknowledgments. Connection loss, process exit, or partial acknowledgment can duplicate writes. Transport failures resume from the durable cursor. Storage errors negatively acknowledge deliveries with a capped exponential delay. After the write-attempt budget is exhausted, the worker publishes the original bytes to `GRAPH_QUARANTINE_V1`, waits for its storage acknowledgment, then acknowledges the original. Invalid data goes directly to quarantine. If recording quarantine fails, the original remains eligible for redelivery. The DLQ message ID incorporates the original stream sequence to coalesce immediate retries. Repeated copies outside the broker deduplication window are possible.
 
@@ -31,7 +31,7 @@ By default each stream retains data for seven days, up to 512 MiB. Reaching the 
 | `CLICKHOUSE_URL`, `CLICKHOUSE_DATABASE` | `http://127.0.0.1:8123`, `default` | HTTP(S) endpoint and existing database |
 | `CLICKHOUSE_USER`, `CLICKHOUSE_PASSWORD` | `default`, empty | Database service credentials passed via HTTP authorization |
 | `NATS_URL` | `nats://127.0.0.1:4222` | NATS or TLS URL |
-| `NATS_TOKEN` or `NATS_CREDENTIALS` | unset | Service token or credentials file |
+| `NATS_TOKEN` or `NATS_TOKEN_FILE` | unset | One service token, directly or via a UTF-8 secret file up to 16 KiB with an optional final newline |
 | `GRAPH_BATCH_SIZE` | 16 | Pull at most 1–64 events per insert |
 | `GRAPH_WRITE_ATTEMPTS` | 8 | Quarantine after 1–100 failed delivery attempts |
 | `GRAPH_ACK_WAIT_SECONDS` | 30 | Ack deadline on creation of the durable, 1–300 seconds |

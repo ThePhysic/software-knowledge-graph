@@ -8,10 +8,28 @@ use reqwest::{
 };
 use serde::{Deserialize, de::DeserializeOwned};
 use std::time::Duration;
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 const PER_PAGE: usize = 100;
 const MAX_PAGES: u32 = 50;
 const MAX_RESPONSE: usize = 8 * 1024 * 1024;
+
+// The event ID hashes the timestamp bytes. Keep the original numeric UTC offset and
+// millisecond/microsecond/nanosecond precision on replay of an existing generation.
+fn event_timestamp(timestamp: OffsetDateTime) -> Result<String> {
+    let mut formatted = timestamp.format(&Rfc3339)?;
+    if formatted.ends_with('Z') {
+        formatted.pop();
+        formatted.push_str("+00:00");
+    }
+    if let Some(dot) = formatted.find('.') {
+        let offset_at = formatted.len() - 6;
+        let digits = offset_at - dot - 1;
+        let zeros = ["", "00", "0"][digits % 3];
+        formatted.insert_str(offset_at, zeros);
+    }
+    Ok(formatted)
+}
 
 struct Api {
     client: Client,
@@ -193,12 +211,12 @@ pub async fn gitlab_events(
     let mrs = api.list::<MergeRequest>("merge_requests").await?;
     let pipelines = api.list::<Pipeline>("pipelines").await?;
     let mut facts = Facts::default();
-    let mut observed = chrono::DateTime::parse_from_rfc3339(&project.last_activity_at)?;
+    let mut observed = OffsetDateTime::parse(&project.last_activity_at, &Rfc3339)?;
     let source = api.project.as_str();
     let repository = repository_id(scope);
     facts.add(node(repository.clone(), NodeKind::Repository, scope, &[]));
     for mr in mrs {
-        observed = observed.max(chrono::DateTime::parse_from_rfc3339(&mr.updated_at)?);
+        observed = observed.max(OffsetDateTime::parse(&mr.updated_at, &Rfc3339)?);
         let key = format!("{source}/merge_requests/{}", mr.iid);
         let mr_id = id(scope, NodeKind::MergeRequest, &key);
         ensure!(
@@ -245,7 +263,7 @@ pub async fn gitlab_events(
         }
     }
     for p in pipelines {
-        observed = observed.max(chrono::DateTime::parse_from_rfc3339(&p.updated_at)?);
+        observed = observed.max(OffsetDateTime::parse(&p.updated_at, &Rfc3339)?);
         let key = format!("{source}/pipelines/{}", p.id);
         let pipeline = id(scope, NodeKind::Pipeline, &key);
         ensure!(
@@ -274,6 +292,6 @@ pub async fn gitlab_events(
         scope,
         "gitlab:activity",
         version,
-        &observed.to_rfc3339(),
+        &event_timestamp(observed)?,
     )?])
 }
