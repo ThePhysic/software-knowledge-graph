@@ -13,6 +13,7 @@ use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 const PER_PAGE: usize = 100;
 const MAX_PAGES: u32 = 50;
 const MAX_RESPONSE: usize = 8 * 1024 * 1024;
+const MAX_COLLECTION_BYTES: usize = 16 * 1024 * 1024;
 
 // The event ID hashes the timestamp bytes. Keep the original numeric UTC offset and
 // millisecond/microsecond/nanosecond precision on replay of an existing generation.
@@ -75,7 +76,11 @@ impl Api {
         Ok(Self { client, project })
     }
 
-    async fn get<T: DeserializeOwned>(&self, url: Url) -> Result<(T, HeaderMap)> {
+    async fn get<T: DeserializeOwned>(
+        &self,
+        url: Url,
+        byte_limit: usize,
+    ) -> Result<(T, HeaderMap, usize)> {
         for attempt in 0..3u32 {
             let response = self.client.get(url.clone()).send().await;
             let mut response = match response {
@@ -117,7 +122,7 @@ impl Api {
             let mut bytes = Vec::new();
             while let Some(chunk) = response.chunk().await? {
                 ensure!(
-                    bytes.len().saturating_add(chunk.len()) <= MAX_RESPONSE,
+                    bytes.len().saturating_add(chunk.len()) <= byte_limit,
                     "GitLab response exceeds connector limit"
                 );
                 bytes.extend_from_slice(&chunk);
@@ -125,6 +130,7 @@ impl Api {
             return Ok((
                 serde_json::from_slice(&bytes).context("invalid GitLab response")?,
                 headers,
+                bytes.len(),
             ));
         }
         bail!("GitLab retry limit exceeded")
@@ -132,6 +138,8 @@ impl Api {
 
     async fn list<T: DeserializeOwned>(&self, route: &str) -> Result<Vec<T>> {
         let mut result = Vec::new();
+        let mut remaining = MAX_COLLECTION_BYTES;
+        let mut expected_total = None;
         for page in 1..=MAX_PAGES {
             let mut url = self.project.clone();
             url.path_segments_mut().unwrap().push(route);
@@ -152,21 +160,65 @@ impl Api {
                     .append_pair("scope", "all")
                     .append_pair("state", "all");
             }
-            let (rows, headers): (Vec<T>, _) = self.get(url).await?;
+            let (rows, headers, used): (Vec<T>, _, _) =
+                self.get(url, remaining.min(MAX_RESPONSE)).await?;
+            remaining -= used;
             let length = rows.len();
+            ensure!(length <= PER_PAGE, "GitLab page exceeds requested size");
             result.extend(rows);
+            if let Some(total) = headers.get("x-total") {
+                let total: usize = total.to_str()?.parse()?;
+                ensure!(
+                    expected_total.is_none_or(|previous| previous == total),
+                    "GitLab collection changed during pagination; retry"
+                );
+                ensure!(
+                    total <= PER_PAGE * MAX_PAGES as usize && result.len() <= total,
+                    "GitLab collection exceeds bounds or reported total"
+                );
+                expected_total = Some(total);
+            }
             let next = headers
                 .get("x-next-page")
                 .map(HeaderValue::to_str)
                 .transpose()?;
-            match next {
-                Some("") => return Ok(result),
-                Some(value) => ensure!(
-                    value.parse::<u32>()? == page + 1,
-                    "unexpected GitLab pagination cursor"
-                ),
-                None if length < PER_PAGE => return Ok(result),
-                _ => {}
+            // GitLab may provide a Link header without X-Next-Page. Construct the next
+            // request on the configured project URL so pagination cannot redirect credentials.
+            let mut linked_next = false;
+            for link in headers.get_all("link") {
+                linked_next |= link.to_str()?.split(',').any(|part| {
+                    part.split(';')
+                        .skip(1)
+                        .filter_map(|attr| attr.trim().split_once('='))
+                        .any(|(key, val)| {
+                            key.eq_ignore_ascii_case("rel")
+                                && val
+                                    .trim_matches('"')
+                                    .split_ascii_whitespace()
+                                    .any(|rel| rel == "next")
+                        })
+                });
+            }
+            let more = match next {
+                Some("") => {
+                    ensure!(!linked_next, "contradictory GitLab pagination headers");
+                    false
+                }
+                Some(value) => {
+                    ensure!(
+                        value.parse::<u32>()? == page + 1,
+                        "unexpected GitLab pagination cursor"
+                    );
+                    true
+                }
+                None => linked_next || length == PER_PAGE,
+            };
+            if !more {
+                ensure!(
+                    expected_total.is_none_or(|total| total == result.len()),
+                    "GitLab collection incomplete; retry"
+                );
+                return Ok(result);
             }
         }
         bail!("GitLab collection exceeds bounded synchronization window")
@@ -206,7 +258,7 @@ pub async fn gitlab_events(
     version: u64,
 ) -> Result<Vec<Event>> {
     let api = Api::new(base_url, project_id, token)?;
-    let (project, _): (Project, _) = api.get(api.project.clone()).await?;
+    let (project, _, _): (Project, _, _) = api.get(api.project.clone(), MAX_RESPONSE).await?;
     ensure!(project.id == project_id, "GitLab project identity mismatch");
     let mrs = api.list::<MergeRequest>("merge_requests").await?;
     let pipelines = api.list::<Pipeline>("pipelines").await?;

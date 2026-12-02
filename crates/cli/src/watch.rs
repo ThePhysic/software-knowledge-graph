@@ -92,10 +92,12 @@ fn plan(current: &[Event], sha: &str, reconcile_due: bool) -> Result<Option<Upda
         .max()
         .unwrap_or(0)
         .max(checkpoint);
-    let missing = ["git:history", "git:cargo"]
-        .iter()
-        .any(|part| !current.iter().any(|e| e.partition == *part));
-    let partial = highest > checkpoint || missing;
+    let incomplete = ["git:history", "git:cargo"].iter().any(|part| {
+        !current
+            .iter()
+            .any(|e| e.partition == *part && e.version == checkpoint)
+    });
+    let partial = highest > checkpoint || incomplete;
     let known = marker
         .and_then(|e| e.nodes.first())
         .and_then(|n| n.properties.get("commit"));
@@ -247,6 +249,9 @@ mod tests {
         view[1].version = 6;
         let recover = plan(&view, "current", false).unwrap().unwrap();
         assert_eq!((recover.version, recover.rebuild), (7, true));
+        view[1].version = 4;
+        let recover = plan(&view, "current", false).unwrap().unwrap();
+        assert_eq!((recover.version, recover.rebuild), (6, true));
     }
 
     #[tokio::test]

@@ -101,13 +101,43 @@ impl<'a> Resolution<'a> {
                     .context("invalid source qualifier")
             })
             .transpose()?;
-        let mut matches = self.names.get(name).into_iter().flatten().filter(|p| {
-            version.is_none_or(|v| p.version == v)
-                && source.is_none_or(|s| p.source.as_deref() == Some(s))
-        });
+        let mut matches = self
+            .names
+            .get(name)
+            .into_iter()
+            .flatten()
+            .copied()
+            .filter(|p| {
+                version.is_none_or(|v| p.version == v)
+                    && source.is_none_or(|qualifier| {
+                        p.source.as_deref().is_some_and(|locked| {
+                            locked == qualifier
+                                || (locked.starts_with("git+")
+                                    && locked
+                                        .rsplit_once('#')
+                                        .is_some_and(|(url, _)| url == qualifier))
+                        })
+                    })
+            });
         let found = matches.next().context("unresolved Cargo.lock dependency")?;
-        ensure!(matches.next().is_none(), "ambiguous Cargo.lock dependency");
-        Ok(found)
+        if let Some(second) = matches.next() {
+            // Cargo emits a source-free "name version" for the path package when its
+            // peers use explicit source qualifiers. The precise Git SHA is recorded
+            // on the package row, outside the source qualifier on the dependency.
+            ensure!(
+                source.is_none() && version.is_some(),
+                "ambiguous Cargo.lock dependency"
+            );
+            let mut locals = [found, second]
+                .into_iter()
+                .chain(matches)
+                .filter(|p| p.source.is_none());
+            let local = locals.next().context("ambiguous Cargo.lock dependency")?;
+            ensure!(locals.next().is_none(), "ambiguous Cargo.lock dependency");
+            Ok(local)
+        } else {
+            Ok(found)
+        }
     }
 
     fn add_packages(&self, scope: &str, facts: &mut Facts) -> Result<()> {

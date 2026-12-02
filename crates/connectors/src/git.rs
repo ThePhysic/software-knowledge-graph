@@ -5,12 +5,53 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     io::Read,
     path::Path,
-    process::{Command, Stdio},
+    process::{Child, Command, Stdio},
+    sync::mpsc,
+    thread,
+    time::{Duration, Instant},
 };
 
 const MAX_COMMAND_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_CARGO_BLOB: u64 = 4 * 1024 * 1024;
 type Tree = BTreeMap<String, String>;
+
+fn output(mut child: Child, limit: u64, timeout: Duration) -> Result<Vec<u8>> {
+    let deadline = Instant::now() + timeout;
+    let stdout = child.stdout.take().context("missing Git output pipe")?;
+    let (sender, receiver) = mpsc::sync_channel(1);
+    let result = (|| {
+        thread::Builder::new()
+            .name("git-output".into())
+            .spawn(move || {
+                let mut bytes = Vec::new();
+                let read = stdout
+                    .take(limit + 1)
+                    .read_to_end(&mut bytes)
+                    .map(|_| bytes);
+                let _ = sender.send(read);
+            })?;
+        let bytes = receiver
+            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+            .context("Git output unavailable within deadline")??;
+        ensure!(
+            bytes.len() as u64 <= limit,
+            "Git object or metadata exceeds connector byte limit"
+        );
+        loop {
+            if let Some(status) = child.try_wait()? {
+                ensure!(status.success(), "Git exited unsuccessfully");
+                return Ok(bytes);
+            }
+            ensure!(Instant::now() < deadline, "Git exceeded connector deadline");
+            thread::sleep(Duration::from_millis(2));
+        }
+    })();
+    if result.is_err() {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+    result
+}
 
 fn git(repo: &Path, args: &[&str], limit: u64) -> Result<Vec<u8>> {
     let root = repo
@@ -37,7 +78,7 @@ fn git(repo: &Path, args: &[&str], limit: u64) -> Result<Vec<u8>> {
         !safe.ends_with("/*"),
         "select a checkout with an explicit directory name"
     );
-    let mut child = Command::new("git")
+    let child = Command::new("git")
         .arg("--no-replace-objects")
         // A read-only bind mount can be owned by a different UID. Reset inherited exceptions
         // and trust only the selected repository for the lifetime of this Git command.
@@ -52,30 +93,14 @@ fn git(repo: &Path, args: &[&str], limit: u64) -> Result<Vec<u8>> {
         .env_remove("GIT_OBJECT_DIRECTORY")
         .env_remove("GIT_ALTERNATE_OBJECT_DIRECTORIES")
         .env("GIT_NO_LAZY_FETCH", "1")
+        .env("GIT_ALLOW_PROTOCOL", "")
         .env("GIT_TERMINAL_PROMPT", "0")
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .stdout(Stdio::piped())
         .spawn()
         .context("start Git object reader")?;
-    let mut result = Vec::new();
-    let read = child
-        .stdout
-        .take()
-        .unwrap()
-        .take(limit + 1)
-        .read_to_end(&mut result);
-    if result.len() as u64 > limit || read.is_err() {
-        let _ = child.kill();
-    }
-    let status = child.wait()?;
-    read?;
-    ensure!(
-        result.len() as u64 <= limit,
-        "Git object or metadata exceeds connector byte limit"
-    );
-    ensure!(status.success(), "Git {} failed", args[0]);
-    Ok(result)
+    output(child, limit, Duration::from_secs(30)).with_context(|| format!("Git {} failed", args[0]))
 }
 
 /// Resolve the operator-configured ref once so polling and extraction share an immutable target.
@@ -145,11 +170,6 @@ pub fn git_events(
     version: u64,
 ) -> Result<Vec<Event>> {
     let sha = resolve_commit(repo, revision)?;
-    let previous_sha = previous.map(|r| resolve_commit(repo, r)).transpose()?;
-    if previous_sha.as_deref() == Some(&sha) {
-        return Ok(Vec::new());
-    }
-
     let tree_now = tree(repo, &sha)?;
     let history = String::from_utf8(git(
         repo,
@@ -212,14 +232,23 @@ pub fn git_events(
     ));
 
     // Connect the head change to its exact new manifest blobs, including a root commit.
-    let parent_tree = parents
-        .split_whitespace()
-        .next()
-        .map(|p| tree(repo, p))
-        .transpose()?
-        .unwrap_or_default();
+    let parent_tree = if let Some(parent) = parents.split_whitespace().next() {
+        Some(tree(repo, parent)?)
+    } else {
+        // Git log hides parents behind a shallow boundary. The original commit header
+        // distinguishes these from genuine root commits with an empty parent tree.
+        let raw = git(repo, &["cat-file", "commit", &sha], MAX_COMMAND_BYTES)?;
+        let has_parent = raw
+            .split(|b| *b == b'\n')
+            .take_while(|line| !line.is_empty())
+            .any(|line| line.starts_with(b"parent "));
+        (!has_parent).then(Tree::new)
+    };
     for (path, object) in &tree_now {
-        if parent_tree.get(path) != Some(object) {
+        if parent_tree
+            .as_ref()
+            .is_some_and(|parent| parent.get(path) != Some(object))
+        {
             let file = cargo::file(scope, path, object);
             history_facts.edges.push(edge(
                 &commit_id(scope, &sha),
@@ -233,8 +262,15 @@ pub fn git_events(
 
     let mut events =
         vec![history_facts.finish(tenant, scope, "git:history", version, timestamp)?];
-    let changed = match previous_sha {
-        Some(old) => tree(repo, &old)? != tree_now,
+    let changed = match previous {
+        Some(old) if old == sha => false,
+        Some(old) => {
+            // Missing checkpoint objects are normal after replacing a shallow mirror.
+            // Reuse Cargo facts only when the previous tree can still be compared.
+            !resolve_commit(repo, old)
+                .and_then(|commit| tree(repo, &commit))
+                .is_ok_and(|prior| prior == tree_now)
+        }
         None => true,
     };
     if changed {
@@ -247,4 +283,21 @@ pub fn git_events(
         )?);
     }
     Ok(events)
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn deadline_reaps_stalled_process() {
+        let child = Command::new("sleep")
+            .arg("15")
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let started = Instant::now();
+        assert!(output(child, 1024, Duration::from_millis(50)).is_err());
+        assert!(started.elapsed() < Duration::from_secs(5));
+    }
 }

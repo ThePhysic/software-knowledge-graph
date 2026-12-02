@@ -193,6 +193,102 @@ fn malformed_lockfile_fails_whole_sync() {
 }
 
 #[test]
+fn shallow_boundary_and_pruned_checkpoint_use_available_evidence() {
+    let tmp = tempdir().unwrap();
+    let origin = tmp.path().join("origin");
+    fs::create_dir(&origin).unwrap();
+    git(&origin, &["init", "-q"]);
+    fs::write(
+        origin.join("Cargo.toml"),
+        "[package]\nname='app'\nversion='0.1.0'",
+    )
+    .unwrap();
+    let parent = commit(&origin);
+    fs::write(origin.join("README.md"), "source-only change").unwrap();
+    let head = commit(&origin);
+    git(
+        tmp.path(),
+        &[
+            "clone",
+            "--depth=1",
+            reqwest::Url::from_directory_path(&origin).unwrap().as_str(),
+            "shallow",
+        ],
+    );
+    let checkout = tmp.path().join("shallow");
+    let rebuild = git_events(&checkout, "t", "repo", &head, None, 2).unwrap();
+    assert!(
+        rebuild[0]
+            .edges
+            .iter()
+            .all(|e| e.kind != EdgeKind::Modifies)
+    );
+    let from_missing_checkpoint =
+        git_events(&checkout, "t", "repo", &head, Some(&parent), 2).unwrap();
+    assert_eq!(from_missing_checkpoint, rebuild);
+
+    git(&checkout, &["fetch", "--unshallow"]);
+    let delta = git_events(&checkout, "t", "repo", &head, Some(&head), 3).unwrap();
+    assert_eq!(delta.len(), 1);
+    let clean = git_events(&checkout, "t", "repo", &head, None, 3).unwrap();
+    assert_eq!(delta[0], clean[0]);
+    assert!(
+        delta[0]
+            .nodes
+            .iter()
+            .any(|node| node.id == graph_connectors::commit_id("repo", &parent))
+    );
+}
+
+#[test]
+fn resolves_local_and_git_lock_entries_at_the_same_name_and_version() {
+    let tmp = tempdir().unwrap();
+    git(tmp.path(), &["init", "-q"]);
+    fs::write(
+        tmp.path().join("Cargo.toml"),
+        "[package]\nname='app'\nversion='1.0.0'",
+    )
+    .unwrap();
+    // Cargo 1.94 emits this source qualifier form for distinct Git sources, and the
+    // unqualified name/version for a path dependency sharing those coordinates.
+    fs::write(tmp.path().join("Cargo.lock"), r#"
+version = 4
+[[package]]
+name = "app"
+version = "1.0.0"
+dependencies = ["common 1.0.0", "common 1.0.0 (git+https://example.invalid/a?branch=stable)", "common 1.0.0 (git+https://example.invalid/b)"]
+[[package]]
+name = "common"
+version = "1.0.0"
+[[package]]
+name = "common"
+version = "1.0.0"
+source = "git+https://example.invalid/a?branch=stable#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+[[package]]
+name = "common"
+version = "1.0.0"
+source = "git+https://example.invalid/b#bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+"#).unwrap();
+    commit(tmp.path());
+    let graph =
+        Graph::from_events(git_events(tmp.path(), "t", "repo", "HEAD", None, 1).unwrap()).unwrap();
+    let dependencies: std::collections::BTreeSet<_> = graph
+        .edges
+        .iter()
+        .filter(|edge| {
+            edge.from == component_id("repo", "Cargo.toml") && edge.kind == EdgeKind::DependsOn
+        })
+        .map(|edge| &edge.to)
+        .collect();
+    assert_eq!(dependencies.len(), 3);
+    assert!(
+        dependencies
+            .iter()
+            .any(|id| graph.nodes[*id].properties["source"] == "local")
+    );
+}
+
+#[test]
 #[ignore = "requires the public hexyl release checkout described in docs/connectors.md"]
 fn public_hexyl_release() {
     let dir = std::env::var("SKG_HEXYL_CHECKOUT").expect("path to hexyl v0.16.0");

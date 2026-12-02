@@ -105,6 +105,47 @@ async fn pagination_failure_keeps_partial_results_unpublished() {
 }
 
 #[tokio::test]
+async fn link_only_short_page_uses_configured_origin() {
+    let (base, server) = server(vec![
+        ("200 OK", "", PROJECT),
+        (
+            "200 OK",
+            "Link: <https://unused.invalid/page=2>; rel=\"next\"\r\nX-Total: 2\r\n",
+            OPEN,
+        ),
+        ("200 OK", "X-Total: 2\r\n", MERGED),
+        ("200 OK", "", PIPELINES),
+    ]);
+    let event = gitlab_events(&base, 17, "org", "repo", Some("test-fixture"), 1)
+        .await
+        .unwrap()
+        .remove(0);
+    assert_eq!(
+        event
+            .nodes
+            .iter()
+            .filter(|n| n.kind == NodeKind::MergeRequest)
+            .count(),
+        2
+    );
+    assert!(server.join().unwrap()[2].contains("page=2"));
+}
+
+#[tokio::test]
+async fn reported_pagination_drift_aborts_the_replacement() {
+    let (base, server) = server(vec![
+        ("200 OK", "", PROJECT),
+        ("200 OK", "X-Next-Page: 2\r\nX-Total: 2\r\n", OPEN),
+        ("200 OK", "X-Total: 3\r\n", MERGED),
+    ]);
+    let error = gitlab_events(&base, 17, "org", "repo", Some("test-fixture"), 1)
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("changed during pagination"));
+    assert_eq!(server.join().unwrap().len(), 3);
+}
+
+#[tokio::test]
 #[ignore = "contacts a public GitLab project"]
 async fn public_gitlab_pages_project() {
     let events = gitlab_events(

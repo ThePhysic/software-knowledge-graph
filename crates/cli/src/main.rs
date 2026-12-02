@@ -127,15 +127,15 @@ async fn run(command: Command) -> Result<()> {
                 vec![serde_json::from_value(input)?]
             };
             for e in &events {
-                e.validate()?
+                graph_pipeline::validate_for_publish(e)?;
             }
             let publisher = Publisher::connect().await?;
-            let store = Store::from_env()?;
+            let store = wait.then(Store::from_env).transpose()?;
             let mut seq = vec![];
             for e in &events {
                 seq.push(publisher.publish(e).await?);
-                if wait {
-                    sync::wait_visible(&store, std::slice::from_ref(e)).await?;
+                if let Some(store) = &store {
+                    sync::wait_visible(store, std::slice::from_ref(e)).await?;
                 }
             }
             serde_json::json!({"stream_sequences":seq})
@@ -169,6 +169,9 @@ async fn run(command: Command) -> Result<()> {
                 version,
             )
             .await?;
+            for event in &events {
+                graph_pipeline::validate_for_publish(event)?;
+            }
             let publisher = Publisher::connect().await?;
             for e in &events {
                 publisher.publish(e).await?;

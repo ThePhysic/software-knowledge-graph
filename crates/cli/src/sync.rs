@@ -143,6 +143,11 @@ pub async fn git(
         }],
         edges: vec![],
     };
+    // Catch a permanent transport rejection before an earlier partition from this
+    // generation becomes visible. Delivery failures still recover through the checkpoint.
+    for event in events.iter().chain(std::iter::once(&marker)) {
+        graph_pipeline::validate_for_publish(event)?;
+    }
     let publisher = Publisher::connect().await?;
     for event in &events {
         publisher.publish(event).await?;
