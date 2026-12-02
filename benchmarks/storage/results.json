@@ -11,266 +11,266 @@
   },
   "history_seed_disk": {
     "active_part_bytes_before": 0,
-    "active_part_bytes_after": 393186
+    "active_part_bytes_after": 366916
   },
   "sql_profile": {
     "samples": [
       {
         "plan": "baseline",
-        "client_ms": 119.512,
-        "query_duration_ms": 116,
-        "memory_usage": 42208577,
-        "read_bytes": 7175557,
+        "client_ms": 135.267,
+        "query_duration_ms": 132,
+        "memory_usage": 38788708,
+        "read_bytes": 7175785,
         "read_rows": 4097
       },
       {
         "plan": "current",
-        "client_ms": 98.298,
-        "query_duration_ms": 96,
-        "memory_usage": 13018537,
-        "read_bytes": 7175557,
+        "client_ms": 72.552,
+        "query_duration_ms": 69,
+        "memory_usage": 13824156,
+        "read_bytes": 7175785,
         "read_rows": 4097
       },
       {
         "plan": "current",
-        "client_ms": 104.254,
-        "query_duration_ms": 99,
-        "memory_usage": 13019113,
-        "read_bytes": 7175557,
+        "client_ms": 81.284,
+        "query_duration_ms": 79,
+        "memory_usage": 13824316,
+        "read_bytes": 7175785,
         "read_rows": 4097
       },
       {
         "plan": "baseline",
-        "client_ms": 436.213,
-        "query_duration_ms": 432,
-        "memory_usage": 42208305,
-        "read_bytes": 7175557,
+        "client_ms": 97.592,
+        "query_duration_ms": 95,
+        "memory_usage": 38788132,
+        "read_bytes": 7175785,
         "read_rows": 4097
       },
       {
         "plan": "baseline",
-        "client_ms": 263.276,
-        "query_duration_ms": 260,
-        "memory_usage": 42250913,
-        "read_bytes": 7175557,
-        "read_rows": 4097
-      },
-      {
-        "plan": "current",
-        "client_ms": 139.881,
-        "query_duration_ms": 129,
-        "memory_usage": 13018233,
-        "read_bytes": 7175557,
-        "read_rows": 4097
-      },
-      {
-        "plan": "current",
-        "client_ms": 146.728,
-        "query_duration_ms": 139,
-        "memory_usage": 13018105,
-        "read_bytes": 7175557,
-        "read_rows": 4097
-      },
-      {
-        "plan": "baseline",
-        "client_ms": 460.277,
-        "query_duration_ms": 461,
-        "memory_usage": 42208705,
-        "read_bytes": 7175557,
-        "read_rows": 4097
-      },
-      {
-        "plan": "baseline",
-        "client_ms": 219.516,
-        "query_duration_ms": 214,
-        "memory_usage": 42208577,
-        "read_bytes": 7175557,
-        "read_rows": 4097
-      },
-      {
-        "plan": "current",
-        "client_ms": 84.816,
-        "query_duration_ms": 81,
-        "memory_usage": 13018537,
-        "read_bytes": 7175557,
-        "read_rows": 4097
-      },
-      {
-        "plan": "current",
-        "client_ms": 84.704,
-        "query_duration_ms": 82,
-        "memory_usage": 13018537,
-        "read_bytes": 7175557,
-        "read_rows": 4097
-      },
-      {
-        "plan": "baseline",
-        "client_ms": 142.442,
-        "query_duration_ms": 141,
-        "memory_usage": 42208577,
-        "read_bytes": 7175557,
-        "read_rows": 4097
-      },
-      {
-        "plan": "baseline",
-        "client_ms": 385.273,
-        "query_duration_ms": 386,
-        "memory_usage": 42208737,
-        "read_bytes": 7175557,
-        "read_rows": 4097
-      },
-      {
-        "plan": "current",
-        "client_ms": 116.97,
-        "query_duration_ms": 113,
-        "memory_usage": 13018537,
-        "read_bytes": 7175557,
-        "read_rows": 4097
-      },
-      {
-        "plan": "current",
-        "client_ms": 121.605,
-        "query_duration_ms": 118,
-        "memory_usage": 13018537,
-        "read_bytes": 7175557,
-        "read_rows": 4097
-      },
-      {
-        "plan": "baseline",
-        "client_ms": 232.921,
-        "query_duration_ms": 229,
-        "memory_usage": 42208145,
-        "read_bytes": 7175557,
-        "read_rows": 4097
-      },
-      {
-        "plan": "baseline",
-        "client_ms": 181.378,
-        "query_duration_ms": 181,
-        "memory_usage": 42208705,
-        "read_bytes": 7175557,
-        "read_rows": 4097
-      },
-      {
-        "plan": "current",
-        "client_ms": 165.303,
-        "query_duration_ms": 162,
-        "memory_usage": 13018233,
-        "read_bytes": 7175557,
-        "read_rows": 4097
-      },
-      {
-        "plan": "current",
-        "client_ms": 152.922,
+        "client_ms": 148.252,
         "query_duration_ms": 145,
-        "memory_usage": 13018665,
-        "read_bytes": 7175557,
-        "read_rows": 4097
-      },
-      {
-        "plan": "baseline",
-        "client_ms": 278.54,
-        "query_duration_ms": 276,
-        "memory_usage": 42208401,
-        "read_bytes": 7175557,
-        "read_rows": 4097
-      },
-      {
-        "plan": "baseline",
-        "client_ms": 245.262,
-        "query_duration_ms": 239,
-        "memory_usage": 42208705,
-        "read_bytes": 7175557,
+        "memory_usage": 38863956,
+        "read_bytes": 7175785,
         "read_rows": 4097
       },
       {
         "plan": "current",
-        "client_ms": 112.588,
-        "query_duration_ms": 102,
-        "memory_usage": 13018665,
-        "read_bytes": 7175557,
+        "client_ms": 56.135,
+        "query_duration_ms": 54,
+        "memory_usage": 13824156,
+        "read_bytes": 7175785,
         "read_rows": 4097
       },
       {
         "plan": "current",
-        "client_ms": 115.453,
-        "query_duration_ms": 112,
-        "memory_usage": 13018537,
-        "read_bytes": 7175557,
+        "client_ms": 54.981,
+        "query_duration_ms": 53,
+        "memory_usage": 13824156,
+        "read_bytes": 7175785,
         "read_rows": 4097
       },
       {
         "plan": "baseline",
-        "client_ms": 152.702,
-        "query_duration_ms": 149,
-        "memory_usage": 42208145,
-        "read_bytes": 7175557,
+        "client_ms": 90.511,
+        "query_duration_ms": 87,
+        "memory_usage": 38788132,
+        "read_bytes": 7175785,
         "read_rows": 4097
       },
       {
         "plan": "baseline",
-        "client_ms": 213.488,
-        "query_duration_ms": 209,
-        "memory_usage": 42208577,
-        "read_bytes": 7175557,
+        "client_ms": 111.433,
+        "query_duration_ms": 109,
+        "memory_usage": 38788132,
+        "read_bytes": 7175785,
         "read_rows": 4097
       },
       {
         "plan": "current",
-        "client_ms": 135.17,
-        "query_duration_ms": 120,
-        "memory_usage": 13018233,
-        "read_bytes": 7175557,
+        "client_ms": 60.441,
+        "query_duration_ms": 58,
+        "memory_usage": 13823724,
+        "read_bytes": 7175785,
         "read_rows": 4097
       },
       {
         "plan": "current",
-        "client_ms": 136.607,
-        "query_duration_ms": 134,
-        "memory_usage": 13018665,
-        "read_bytes": 7175557,
+        "client_ms": 52.082,
+        "query_duration_ms": 50,
+        "memory_usage": 13824156,
+        "read_bytes": 7175785,
         "read_rows": 4097
       },
       {
         "plan": "baseline",
-        "client_ms": 211.286,
-        "query_duration_ms": 208,
-        "memory_usage": 41951737,
-        "read_bytes": 7175557,
+        "client_ms": 101.092,
+        "query_duration_ms": 98,
+        "memory_usage": 38788132,
+        "read_bytes": 7175785,
         "read_rows": 4097
       },
       {
         "plan": "baseline",
-        "client_ms": 207.726,
-        "query_duration_ms": 202,
-        "memory_usage": 42208273,
-        "read_bytes": 7175557,
+        "client_ms": 125.104,
+        "query_duration_ms": 123,
+        "memory_usage": 38788132,
+        "read_bytes": 7175785,
         "read_rows": 4097
       },
       {
         "plan": "current",
-        "client_ms": 125.651,
-        "query_duration_ms": 117,
-        "memory_usage": 13018537,
-        "read_bytes": 7175557,
+        "client_ms": 61.615,
+        "query_duration_ms": 59,
+        "memory_usage": 13824156,
+        "read_bytes": 7175785,
+        "read_rows": 4097
+      },
+      {
+        "plan": "current",
+        "client_ms": 54.455,
+        "query_duration_ms": 53,
+        "memory_usage": 13824156,
+        "read_bytes": 7175785,
+        "read_rows": 4097
+      },
+      {
+        "plan": "baseline",
+        "client_ms": 112.753,
+        "query_duration_ms": 110,
+        "memory_usage": 38788132,
+        "read_bytes": 7175785,
+        "read_rows": 4097
+      },
+      {
+        "plan": "baseline",
+        "client_ms": 95.174,
+        "query_duration_ms": 92,
+        "memory_usage": 38788132,
+        "read_bytes": 7175785,
+        "read_rows": 4097
+      },
+      {
+        "plan": "current",
+        "client_ms": 56.242,
+        "query_duration_ms": 53,
+        "memory_usage": 13824156,
+        "read_bytes": 7175785,
+        "read_rows": 4097
+      },
+      {
+        "plan": "current",
+        "client_ms": 53.744,
+        "query_duration_ms": 52,
+        "memory_usage": 13824156,
+        "read_bytes": 7175785,
+        "read_rows": 4097
+      },
+      {
+        "plan": "baseline",
+        "client_ms": 122.853,
+        "query_duration_ms": 119,
+        "memory_usage": 38788132,
+        "read_bytes": 7175785,
+        "read_rows": 4097
+      },
+      {
+        "plan": "baseline",
+        "client_ms": 123.799,
+        "query_duration_ms": 121,
+        "memory_usage": 38788132,
+        "read_bytes": 7175785,
+        "read_rows": 4097
+      },
+      {
+        "plan": "current",
+        "client_ms": 53.223,
+        "query_duration_ms": 50,
+        "memory_usage": 13824156,
+        "read_bytes": 7175785,
+        "read_rows": 4097
+      },
+      {
+        "plan": "current",
+        "client_ms": 53.03,
+        "query_duration_ms": 51,
+        "memory_usage": 13824156,
+        "read_bytes": 7175785,
+        "read_rows": 4097
+      },
+      {
+        "plan": "baseline",
+        "client_ms": 92.601,
+        "query_duration_ms": 90,
+        "memory_usage": 38788132,
+        "read_bytes": 7175785,
+        "read_rows": 4097
+      },
+      {
+        "plan": "baseline",
+        "client_ms": 116.659,
+        "query_duration_ms": 113,
+        "memory_usage": 38788132,
+        "read_bytes": 7175785,
+        "read_rows": 4097
+      },
+      {
+        "plan": "current",
+        "client_ms": 53.068,
+        "query_duration_ms": 51,
+        "memory_usage": 13824156,
+        "read_bytes": 7175785,
+        "read_rows": 4097
+      },
+      {
+        "plan": "current",
+        "client_ms": 50.554,
+        "query_duration_ms": 48,
+        "memory_usage": 13824156,
+        "read_bytes": 7175785,
+        "read_rows": 4097
+      },
+      {
+        "plan": "baseline",
+        "client_ms": 97.135,
+        "query_duration_ms": 94,
+        "memory_usage": 38788132,
+        "read_bytes": 7175785,
+        "read_rows": 4097
+      },
+      {
+        "plan": "baseline",
+        "client_ms": 109.561,
+        "query_duration_ms": 107,
+        "memory_usage": 38788132,
+        "read_bytes": 7175785,
+        "read_rows": 4097
+      },
+      {
+        "plan": "current",
+        "client_ms": 58.61,
+        "query_duration_ms": 55,
+        "memory_usage": 13824156,
+        "read_bytes": 7175785,
         "read_rows": 4097
       }
     ],
     "summary": {
       "baseline": {
-        "client_ms_p50": 219.516,
-        "client_ms_p95": 460.277,
-        "query_duration_ms_median": 214,
-        "memory_usage_median": 42208577,
-        "read_bytes_median": 7175557,
+        "client_ms_p50": 111.433,
+        "client_ms_p95": 148.252,
+        "query_duration_ms_median": 109,
+        "memory_usage_median": 38788132,
+        "read_bytes_median": 7175785,
         "read_rows_median": 4097
       },
       "current": {
-        "client_ms_p50": 121.605,
-        "client_ms_p95": 165.303,
-        "query_duration_ms_median": 117,
-        "memory_usage_median": 13018537,
-        "read_bytes_median": 7175557,
+        "client_ms_p50": 54.981,
+        "client_ms_p95": 81.284,
+        "query_duration_ms_median": 53,
+        "memory_usage_median": 13824156,
+        "read_bytes_median": 7175785,
         "read_rows_median": 4097
       }
     },
@@ -278,320 +278,320 @@
     "partition_count": 256,
     "versions": 16,
     "warmup_per_plan": 1,
-    "sha256_result": "b909fb492e10f9d858999fc69d78225ced25e20ee73a685fa045939ddda5830d"
+    "sha256_result": "10ebea29ca6e3a8e233a3577794d7186b05eb74f8ab36e8b6c5f5d7fb11c1115"
   },
   "ingestion": [
     {
       "batch": "1",
       "full": {
         "ack_pending_at_end": 0,
-        "drained_ms": 1465.314284,
+        "drained_ms": 591.500173,
         "edges": 384,
         "events": 64,
         "nodes": 320,
-        "published_ms": 22.680782999999998,
-        "visible_ms": 1457.771107
+        "published_ms": 4.752709,
+        "visible_ms": 584.59684
       },
       "incremental": {
         "ack_pending_at_end": 0,
-        "drained_ms": 153.56884100000002,
+        "drained_ms": 124.81767500000001,
         "edges": 384,
         "events": 8,
         "nodes": 320,
-        "published_ms": 1.843583,
-        "visible_ms": 146.197783
+        "published_ms": 1.5721820000000002,
+        "visible_ms": 117.32016300000001
       },
       "partitions": 64,
       "workers": 1,
-      "process_user_s": 0.124551,
-      "process_system_s": 0.11496999999999999,
-      "process_peak_rss_kib": 22812
+      "process_user_s": 0.070473,
+      "process_system_s": 0.077892,
+      "process_peak_rss_kib": 22460
     },
     {
       "batch": "16",
       "full": {
         "ack_pending_at_end": 0,
-        "drained_ms": 122.503276,
+        "drained_ms": 123.605519,
         "edges": 384,
         "events": 64,
         "nodes": 320,
-        "published_ms": 7.489918,
-        "visible_ms": 115.298205
+        "published_ms": 7.483998000000001,
+        "visible_ms": 117.068331
       },
       "incremental": {
         "ack_pending_at_end": 0,
-        "drained_ms": 288.429308,
+        "drained_ms": 259.678764,
         "edges": 384,
         "events": 8,
         "nodes": 320,
-        "published_ms": 1.145524,
-        "visible_ms": 280.66450100000003
+        "published_ms": 0.5484319999999999,
+        "visible_ms": 251.75424600000002
       },
       "partitions": 64,
       "workers": 1,
-      "process_user_s": 0.040500999999999995,
-      "process_system_s": 0.070878,
-      "process_peak_rss_kib": 22812
+      "process_user_s": 0.044539999999999996,
+      "process_system_s": 0.032393,
+      "process_peak_rss_kib": 22460
     },
     {
       "batch": "16",
       "full": {
         "ack_pending_at_end": 0,
-        "drained_ms": 204.937635,
+        "drained_ms": 175.75512500000002,
         "edges": 768,
         "events": 128,
         "nodes": 640,
-        "published_ms": 14.839485,
-        "visible_ms": 197.221671
+        "published_ms": 11.35304,
+        "visible_ms": 169.905171
       },
       "incremental": {
         "ack_pending_at_end": 0,
-        "drained_ms": 91.717683,
+        "drained_ms": 80.379012,
         "edges": 768,
         "events": 16,
         "nodes": 640,
-        "published_ms": 1.528162,
-        "visible_ms": 84.996674
+        "published_ms": 1.359397,
+        "visible_ms": 72.923771
       },
       "partitions": 128,
       "workers": 1,
-      "process_user_s": 0.071546,
-      "process_system_s": 0.076316,
-      "process_peak_rss_kib": 22812
+      "process_user_s": 0.043726999999999995,
+      "process_system_s": 0.053444,
+      "process_peak_rss_kib": 22460
     },
     {
       "batch": "16",
       "full": {
         "ack_pending_at_end": 0,
-        "drained_ms": 137.441606,
+        "drained_ms": 129.43169500000002,
         "edges": 768,
         "events": 128,
         "nodes": 640,
-        "published_ms": 13.370712999999999,
-        "visible_ms": 130.23012
+        "published_ms": 9.371927000000001,
+        "visible_ms": 121.523838
       },
       "incremental": {
         "ack_pending_at_end": 0,
-        "drained_ms": 257.983704,
+        "drained_ms": 223.765051,
         "edges": 768,
         "events": 16,
         "nodes": 640,
-        "published_ms": 5.10629,
-        "visible_ms": 250.568171
+        "published_ms": 4.330153,
+        "visible_ms": 217.661892
       },
       "partitions": 128,
       "workers": 2,
-      "process_user_s": 0.047854,
-      "process_system_s": 0.11166,
-      "process_peak_rss_kib": 22812
+      "process_user_s": 0.045690999999999996,
+      "process_system_s": 0.06645999999999999,
+      "process_peak_rss_kib": 22460
     },
     {
       "batch": "16",
       "full": {
         "ack_pending_at_end": 0,
-        "drained_ms": 121.487714,
+        "drained_ms": 115.598649,
         "edges": 384,
         "events": 64,
         "nodes": 320,
-        "published_ms": 4.597,
-        "visible_ms": 113.591198
+        "published_ms": 3.7135689999999997,
+        "visible_ms": 108.70330200000001
       },
       "incremental": {
         "ack_pending_at_end": 0,
-        "drained_ms": 279.88354599999997,
+        "drained_ms": 252.777337,
         "edges": 384,
         "events": 8,
         "nodes": 320,
-        "published_ms": 0.8052779999999999,
-        "visible_ms": 272.805155
+        "published_ms": 1.246807,
+        "visible_ms": 246.587268
       },
       "partitions": 64,
       "workers": 1,
-      "process_user_s": 0.045298,
-      "process_system_s": 0.054358,
-      "process_peak_rss_kib": 22812
+      "process_user_s": 0.050455,
+      "process_system_s": 0.026909,
+      "process_peak_rss_kib": 22460
     },
     {
       "batch": "16",
       "full": {
         "ack_pending_at_end": 0,
-        "drained_ms": 203.653604,
+        "drained_ms": 177.030989,
         "edges": 768,
         "events": 128,
         "nodes": 640,
-        "published_ms": 9.403992,
-        "visible_ms": 196.884521
+        "published_ms": 11.929396,
+        "visible_ms": 169.870013
       },
       "incremental": {
         "ack_pending_at_end": 0,
-        "drained_ms": 97.201783,
+        "drained_ms": 85.697798,
         "edges": 768,
         "events": 16,
         "nodes": 640,
-        "published_ms": 1.0831339999999998,
-        "visible_ms": 88.626851
+        "published_ms": 1.275853,
+        "visible_ms": 78.212728
       },
       "partitions": 128,
       "workers": 1,
-      "process_user_s": 0.079511,
-      "process_system_s": 0.07553499999999999,
-      "process_peak_rss_kib": 22812
+      "process_user_s": 0.061664,
+      "process_system_s": 0.039640999999999996,
+      "process_peak_rss_kib": 22460
     },
     {
       "batch": "16",
       "full": {
         "ack_pending_at_end": 0,
-        "drained_ms": 159.901054,
+        "drained_ms": 132.62202100000002,
         "edges": 768,
         "events": 128,
         "nodes": 640,
-        "published_ms": 12.422857,
-        "visible_ms": 150.355233
+        "published_ms": 7.236303,
+        "visible_ms": 124.34456300000001
       },
       "incremental": {
         "ack_pending_at_end": 0,
-        "drained_ms": 296.00359,
+        "drained_ms": 229.830005,
         "edges": 768,
         "events": 16,
         "nodes": 640,
-        "published_ms": 1.619195,
-        "visible_ms": 288.038883
+        "published_ms": 0.777931,
+        "visible_ms": 223.01896299999999
       },
       "partitions": 128,
       "workers": 2,
-      "process_user_s": 0.094901,
-      "process_system_s": 0.078396,
-      "process_peak_rss_kib": 22812
+      "process_user_s": 0.07901999999999999,
+      "process_system_s": 0.039509999999999997,
+      "process_peak_rss_kib": 22460
     },
     {
       "batch": "1",
       "full": {
         "ack_pending_at_end": 0,
-        "drained_ms": 660.381883,
+        "drained_ms": 648.687547,
         "edges": 384,
         "events": 64,
         "nodes": 320,
-        "published_ms": 11.867163,
-        "visible_ms": 652.565834
+        "published_ms": 9.060069,
+        "visible_ms": 642.716466
       },
       "incremental": {
         "ack_pending_at_end": 0,
-        "drained_ms": 142.715427,
+        "drained_ms": 121.55465,
         "edges": 384,
         "events": 8,
         "nodes": 320,
-        "published_ms": 1.53418,
-        "visible_ms": 135.145495
+        "published_ms": 0.6767019999999999,
+        "visible_ms": 113.799171
       },
       "partitions": 64,
       "workers": 1,
-      "process_user_s": 0.07854599999999999,
-      "process_system_s": 0.095082,
-      "process_peak_rss_kib": 22812
+      "process_user_s": 0.08348799999999999,
+      "process_system_s": 0.060717999999999994,
+      "process_peak_rss_kib": 22460
     },
     {
       "batch": "16",
       "full": {
         "ack_pending_at_end": 0,
-        "drained_ms": 174.367631,
+        "drained_ms": 158.046935,
         "edges": 768,
         "events": 128,
         "nodes": 640,
-        "published_ms": 7.9613380000000005,
-        "visible_ms": 167.627375
+        "published_ms": 6.215108,
+        "visible_ms": 152.142986
       },
       "incremental": {
         "ack_pending_at_end": 0,
-        "drained_ms": 85.856903,
+        "drained_ms": 89.42829900000001,
         "edges": 768,
         "events": 16,
         "nodes": 640,
-        "published_ms": 1.7818109999999998,
-        "visible_ms": 80.357073
+        "published_ms": 0.956521,
+        "visible_ms": 83.039852
       },
       "partitions": 128,
       "workers": 1,
-      "process_user_s": 0.044823999999999996,
-      "process_system_s": 0.093723,
-      "process_peak_rss_kib": 22812
+      "process_user_s": 0.035905,
+      "process_system_s": 0.057448,
+      "process_peak_rss_kib": 22460
     },
     {
       "batch": "16",
       "full": {
         "ack_pending_at_end": 0,
-        "drained_ms": 149.14092200000002,
+        "drained_ms": 117.12864,
         "edges": 768,
         "events": 128,
         "nodes": 640,
-        "published_ms": 16.673594,
-        "visible_ms": 141.77879700000003
+        "published_ms": 10.679344,
+        "visible_ms": 110.541545
       },
       "incremental": {
         "ack_pending_at_end": 0,
-        "drained_ms": 253.691118,
+        "drained_ms": 251.52128000000002,
         "edges": 768,
         "events": 16,
         "nodes": 640,
-        "published_ms": 1.4553280000000002,
-        "visible_ms": 245.940312
+        "published_ms": 0.973453,
+        "visible_ms": 244.039287
       },
       "partitions": 128,
       "workers": 2,
-      "process_user_s": 0.073415,
-      "process_system_s": 0.092735,
-      "process_peak_rss_kib": 22812
+      "process_user_s": 0.067735,
+      "process_system_s": 0.051796999999999996,
+      "process_peak_rss_kib": 22460
     },
     {
       "batch": "1",
       "full": {
         "ack_pending_at_end": 0,
-        "drained_ms": 674.1366250000001,
+        "drained_ms": 643.4641869999999,
         "edges": 384,
         "events": 64,
         "nodes": 320,
-        "published_ms": 4.837613,
-        "visible_ms": 664.997309
+        "published_ms": 4.806404000000001,
+        "visible_ms": 637.485321
       },
       "incremental": {
         "ack_pending_at_end": 0,
-        "drained_ms": 160.106659,
+        "drained_ms": 127.169844,
         "edges": 384,
         "events": 8,
         "nodes": 320,
-        "published_ms": 1.326792,
-        "visible_ms": 153.37358500000002
+        "published_ms": 0.830623,
+        "visible_ms": 121.05385000000001
       },
       "partitions": 64,
       "workers": 1,
-      "process_user_s": 0.081953,
-      "process_system_s": 0.094246,
-      "process_peak_rss_kib": 22812
+      "process_user_s": 0.074186,
+      "process_system_s": 0.074186,
+      "process_peak_rss_kib": 22460
     },
     {
       "batch": "16",
       "full": {
         "ack_pending_at_end": 0,
-        "drained_ms": 149.010639,
+        "drained_ms": 111.728835,
         "edges": 384,
         "events": 64,
         "nodes": 320,
-        "published_ms": 5.256982000000001,
-        "visible_ms": 140.592694
+        "published_ms": 8.443864000000001,
+        "visible_ms": 104.80371
       },
       "incremental": {
         "ack_pending_at_end": 0,
-        "drained_ms": 306.017117,
+        "drained_ms": 267.65031700000003,
         "edges": 384,
         "events": 8,
         "nodes": 320,
-        "published_ms": 13.732961999999999,
-        "visible_ms": 298.31702
+        "published_ms": 6.8796669999999995,
+        "visible_ms": 260.670074
       },
       "partitions": 64,
       "workers": 1,
-      "process_user_s": 0.061982999999999996,
-      "process_system_s": 0.066116,
-      "process_peak_rss_kib": 22812
+      "process_user_s": 0.040614,
+      "process_system_s": 0.036552999999999995,
+      "process_peak_rss_kib": 22460
     }
   ]
 }

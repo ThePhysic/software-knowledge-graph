@@ -63,8 +63,8 @@ def profile(prefix, tenant, repetitions):
     common = {"param_tenant": tenant, "param_scopes": SCOPES}
     # Repeatable sort in both SQL programs and stable JSON object order allow exact equality here.
     expected = query(candidates["baseline"], **common)
-    assert len(expected.splitlines()) == 256
-    assert query(candidates["current"], **common) == expected
+    if len(expected.splitlines()) != 256 or query(candidates["current"], **common) != expected:
+        raise ValueError("SQL warmups disagree with the expected 256-partition graph")
     samples = []
     for i in range(repetitions):
         order = ["current", "baseline"] if i % 2 else ["baseline", "current"]
@@ -73,7 +73,8 @@ def profile(prefix, tenant, repetitions):
             start = time.perf_counter_ns()
             result = query(candidates[name], query_id=key, **common)
             elapsed = (time.perf_counter_ns() - start) / 1_000_000
-            assert result == expected
+            if result != expected:
+                raise ValueError(f"{name} returned different graph contents on repetition {i}")
             samples.append({"plan": name, "query_id": key, "client_ms": round(elapsed, 3)})
     query("SYSTEM FLUSH LOGS")
     rows = query("""SELECT query_id, query_duration_ms, memory_usage, read_bytes, read_rows, written_bytes
