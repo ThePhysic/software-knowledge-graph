@@ -1,5 +1,10 @@
 [package]
 name = "skg"
+license-file.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "Command-line interface and service entry points for Software Knowledge Graph"
 edition.workspace = true
 version.workspace = true
 

@@ -1,0 +1,87 @@
+{
+  "source_commit": "95417a25285e0b0c7b871afdaa91927cf0d6eb84",
+  "captured_on": "2026-12-03",
+  "finding": "RUSTSEC-2022-0093",
+  "generation": 1,
+  "baseline_commits": {
+    "core": "51e8fe6a54769421afc49595648adddc1fcf6208",
+    "ledger": "073f6d0881b7a676e208432428d80b919a661fc4",
+    "portal": "5985db489ac659bd2cc5a81ac47732699f797db8"
+  },
+  "remediation": {
+    "commit": "38b4b86573ba810da9723965399202fe7ad99909",
+    "extracted_partitions": 2,
+    "generation": 2,
+    "published_partitions": 2
+  },
+  "new_owner": "core/team/release-engineering",
+  "removed_owner": "core/team/owners",
+  "full_matches": 32,
+  "limited_matches": 21,
+  "post_fix_matches": 29,
+  "revocation_http": 401,
+  "mcp_equal_to_rest": true,
+  "current_nodes": 153,
+  "current_edges": 230,
+  "rebuilt_and_incremental_sha256": "b89a99a0a77feb313fea1c2402f97dce1591f2ced238b9c5f87d5476c6f1bedf",
+  "replayed_sequence_acknowledged": 18,
+  "recovery": {
+    "stream_sequence": 17,
+    "deliveries": 2,
+    "recovery_seconds": 30.569,
+    "ack_floor": 17
+  },
+  "incremental_seconds_including_cli_startup": 2.918,
+  "rebuild_seconds_including_cli_startup": 10.579,
+  "total_seconds": 65.012,
+  "production_path_after_source_fix": [
+    {
+      "from": "advisories/security_finding/RUSTSEC-2022-0093",
+      "to": "core/package_version/cargo%3Acrates.io%3Aed25519-dalek%401.0.1",
+      "kind": "affects",
+      "evidence": {
+        "source": "rustsec",
+        "revision": "RUSTSEC-2022-0093",
+        "locator": "https://rustsec.org/advisories/RUSTSEC-2022-0093.html",
+        "method": "derived",
+        "simulated": false
+      }
+    },
+    {
+      "from": "core/artifact/release-1",
+      "to": "core/package_version/cargo%3Acrates.io%3Aed25519-dalek%401.0.1",
+      "kind": "depends_on",
+      "evidence": {
+        "source": "demo-release-record",
+        "revision": "51e8fe6a54769421afc49595648adddc1fcf6208",
+        "locator": "simulated artifact inventory",
+        "method": "observed",
+        "simulated": true
+      }
+    },
+    {
+      "from": "core/deployment/release-1",
+      "to": "core/artifact/release-1",
+      "kind": "deploys",
+      "evidence": {
+        "source": "demo-release-record",
+        "revision": "51e8fe6a54769421afc49595648adddc1fcf6208",
+        "locator": "simulated release manifest",
+        "method": "observed",
+        "simulated": true
+      }
+    },
+    {
+      "from": "core/deployment/release-1",
+      "to": "core/environment/production",
+      "kind": "runs_in",
+      "evidence": {
+        "source": "demo-release-record",
+        "revision": "51e8fe6a54769421afc49595648adddc1fcf6208",
+        "locator": "simulated environment record",
+        "method": "observed",
+        "simulated": true
+      }
+    }
+  ]
+}

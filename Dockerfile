@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 FROM rust:1.94-bookworm@sha256:6ae102bdbf528294bc79ad6e1fae682f6f7c2a6e6621506ba959f9685b308a55 AS build
 WORKDIR /src
-COPY Cargo.toml Cargo.lock ./
+COPY Cargo.toml Cargo.lock LICENSE ./
 COPY crates crates
 COPY frontend frontend
 COPY benchmarks/storage/driver.rs benchmarks/storage/driver.rs

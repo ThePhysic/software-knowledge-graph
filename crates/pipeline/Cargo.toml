@@ -1,5 +1,10 @@
 [package]
 name = "graph-pipeline"
+license-file.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "Durable JetStream ingestion and ClickHouse-backed graph storage"
 version = "0.1.0"
 edition = "2024"
 

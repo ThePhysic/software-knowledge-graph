@@ -1,23 +1,35 @@
-# Distributed Software Knowledge Graph
+# Software Knowledge Graph
 
-A Rust backend for tracing a software change from a repository to the artifacts, environments and teams it may affect. The graph distinguishes three claims that often get conflated during incident response: a manifest declares a dependency, a lockfile resolves a version, and a build or deployment record places it in a release. Every traversal returns the observations behind its answer.
+[![CI](https://github.com/ThePhysic/software-knowledge-graph/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ThePhysic/software-knowledge-graph/actions/workflows/ci.yml)
+[![Rust 1.94.1](https://img.shields.io/badge/Rust-1.94.1-B7410E)](rust-toolchain.toml)
+[![NATS JetStream 2.11](https://img.shields.io/badge/NATS_JetStream-2.11-277C72)](compose.yaml)
+[![ClickHouse 25.8](https://img.shields.io/badge/ClickHouse-25.8-BEA134)](compose.yaml)
 
-## Run the demonstration
+**Trace a dependency fix from source to the release that’s still running.** Software Knowledge Graph turns Git and Cargo history, GitLab merge requests and pipelines, and structured observations into an incrementally maintained property graph. Engineers and agents can ask which services might be affected, what actually went into a build, and which observations support each answer.
 
-Use Git, Python 3.10 or newer, and Docker with Compose v2. Run from this repository.
+[**Open the recorded explorer**](https://thephysic.github.io/software-knowledge-graph/) · [Run locally](#run-locally) · [Architecture](#architecture) · [Evidence and documentation](#evidence-and-documentation)
 
-```sh
-python scripts/bootstrap.py
-docker compose build api
-docker compose up -d --no-build --wait
-python scripts/demo.py --fault
-```
+## A patched source revision and an older deployed release
 
-Bootstrap creates random credentials under the ignored `.lab/` directory and in `.env`. Open **http://localhost:8787** and use the `full` or `limited` bearer token from `.lab/tokens.json`. Search for `RUSTSEC-2022-0093`, then inspect the exposure paths. The demo builds three real, deterministic Git histories locally from controlled source and Cargo-resolved lockfiles. Build, ownership, and deployment observations in this scenario carry `simulated: true`. The advisory and its patched version range come from the [RustSec advisory database](https://rustsec.org/advisories/RUSTSEC-2022-0093.html).
+The flagship scenario starts with three controlled Git repositories. Their Cargo lockfiles resolve `ed25519-dalek` 1.0.1, which matches a RustSec advisory. A new source commit moves the shared library to 2.1.1. The source goes out of scope for that finding, while the old artifact and its simulated production deployment stay in scope. Deployment lineage still resolves to the commit used by the build. The recorded explorer lets you examine the advisory, lockfile-derived graph, release evidence and exact commit. [Advisory](https://rustsec.org/advisories/RUSTSEC-2022-0093.html) · [Scenario and live screenshots](docs/demonstration.md)
 
-The demo fixes the shared library while its previously built artifact remains deployed. It checks that lineage reaches the deployed commit and excludes the newer, unbuilt fix. It compares two users’ views, revokes a disposable credential, and checks a read-only MCP tool against REST. With `--fault`, it transfers ownership of the core service and kills the worker between the ClickHouse write and broker acknowledgment. It verifies the new owner, replays the obsolete ownership record, and compares the result with a separate tenant rebuilt from Git and the original release fixtures. Actual responses and a machine-readable report are written to `.lab/`. Repeated runs use a new generation and a separate rebuild tenant.
+![Live explorer showing 29 exposure results after the shared library was fixed, with the old resolved versions still reachable from the advisory](docs/media/explorer-exposure.png)
 
-## Data path
+The initial exposure query returned **32 matches** with all repository scopes and **21** with ledger withheld. Restricted results omitted ledger paths and watermarks. MCP returned the same structured result as REST for the restricted principal. The public explorer displays those recorded responses side by side. Live authorization requires the local API. [Recorded responses](docs/demo/data) · [Authorization model](docs/api.md)
+
+## Measured on a single host
+
+| Experiment | Observed result |
+|---|---|
+| **Rust reverse-dependency traversal** | Median fresh-query time fell from **14.08 to 3.61 ms** in one comparison and **10.98 to 5.55 ms** in the other. Each query builds its scoped adjacency index and returns paths on an in-memory graph of 10,160 nodes and 10,080 edges. [Profile and method](docs/performance-query.md) |
+| **ClickHouse latest-state query** | Median client time fell from **111.4 to 55.0 ms** and median tracked query memory from **38.8 to 13.8 MB** across 15 paired runs on 4,096 historical observations. Both plans returned identical data. [Storage method and raw results](docs/performance-storage.md) |
+| **JetStream batch indexing** | At 64 partitions with one worker task, raising the cap from one to 16 rows cut median full-burst time to graph visibility from **638 to 109 ms**. Small partial batches can wait for the pull to expire. [Ingestion workload](docs/performance-storage.md#ingestion-publication-lag-and-incremental-changes) |
+
+![ClickHouse comparison showing lower p50 client time and median tracked query memory with partition aggregation](docs/media/clickhouse.png)
+
+In a clean-checkout crash drill, the worker wrote an ownership change to ClickHouse and was killed before acknowledging it. JetStream redelivered the same event, and the durable acknowledged it about **31 seconds** after restart began. An obsolete event replay preserved the new owner. The incremental graph and a clean rebuild matched across **153 nodes and 230 edges**, including relationship evidence. [Clean-run report](docs/demo/data/capture.json) · [Recovery and restore drills](docs/operations.md#verification-and-recovery)
+
+## Architecture
 
 ```mermaid
 flowchart LR
@@ -34,36 +46,30 @@ flowchart LR
     H --> U[Graph explorer and CLI]
 ```
 
-A trusted operator supplies a tenant, repository scope and monotonic source generation. The query service derives the tenant and visible scopes from a bearer credential. It reads only permitted source partitions with a SELECT-only database identity. The Rust engine checks both endpoints of every edge before it can connect a path or contribute to an aggregate. The API has no JetStream credential.
+- **Durable indexing.** JetStream delivers versioned observations. Workers acknowledge after ClickHouse commits, quarantine invalid input, and reconcile missed source changes. A newer version replaces a producer-owned partition. Readers resolve duplicates and outdated writes without waiting for background merges.
+- **Scoped traversal.** The API derives the tenant and repository scopes from the authenticated principal. ClickHouse returns only those scopes, and traversal checks both endpoints at each hop. The API uses a SELECT-only database identity. REST and read-only MCP share the query engine.
+- **Explicit limits.** Writes are atomic per partition. Queries expose the published source watermarks, bound traversal and identify partial output. The tested deployment is a single-host Compose stack. [Design decisions and deployment boundaries](docs/architecture.md)
 
-## Use the interfaces
+## Run locally
 
-```sh
-docker compose run --rm admin status
-docker compose run --rm admin sync-git --repo /input/repos/core --tenant studio --scope core --revision remediation --version 10
-docker compose run --rm admin sync-gitlab --project-id 694920 --tenant studio --scope gitlab-pages --version 11
-```
-
-Choose source generations above the current checkpoint for a changed resource. The GitLab command reads a real project and needs network access. Give a new GitLab project its own repository scope when it represents a different repository. For continuous Git indexing, configure the watcher described in the connector guide. Admin commands run inside the operator network. REST deployments can run the `skg query` CLI independently with a scoped client token.
+Use Git, Python 3.10 or newer, and Docker with Compose v2. Allow about 4 GiB for Docker and 10 GiB free disk for image pulls and build caches as a starting point. The four running containers used about 524 MiB in an idle, populated lab. The first image build depends on network and hardware. The fault demonstration itself took about a minute on the verification machine.
 
 ```sh
-curl -fsS http://localhost:8787/v1/graph/query \
-  -H "Authorization: Bearer $GRAPH_TOKEN" -H "Content-Type: application/json" \
-  -d '{"op":"exposure","start":"advisories/security_finding/RUSTSEC-2022-0093","depth":9,"limit":100}'
+python scripts/bootstrap.py
+docker compose build api
+docker compose up -d --no-build --wait
+python scripts/demo.py --fault
 ```
 
-OpenAPI is available at `/openapi.json`. MCP clients use Streamable HTTP at `/mcp`. Each tool uses the same query and authorization implementation as REST. Authorization policy changes take effect on subsequent requests, including cached client connections.
+Look for **Local credentials created** and a **Healthy** API. The final JSON includes `full_matches: 32`, `limited_matches: 21`, `post_fix_matches: 29`, and a recovery delivery count of 2. Stream sequences and timing vary. Open **http://localhost:8787**, enter the `full` token from `.lab/tokens.json`, and search for `RUSTSEC-2022-0093`. Try **Security exposure** at depth 9, then disconnect and repeat with the `limited` token. Keep `.env` and `.lab/` private. [Setup, troubleshooting and teardown](docs/quickstart.md)
 
-## Engineering evidence
+## Evidence and documentation
 
-| Topic | Where to inspect |
+| Topic | Where to look |
 |---|---|
-| Identity, partitions, and distributed consistency | [Architecture and decisions](docs/architecture.md) |
-| Git and GitLab extraction, actual public source runs | [Connector guide](docs/connectors.md) |
-| Durable workers, replay, and ClickHouse representation | [Storage and messaging](docs/storage.md) |
-| REST, MCP, and authorization | [API guide](docs/api.md) |
-| Query and storage experiments | [Query profile](docs/performance-query.md) and [storage measurements](docs/performance-storage.md) |
-| Flagship demonstration and actual output | [Measured demonstration](docs/demonstration.md) |
-| Deployment, diagnosis and recovery | [Operator runbook](docs/operations.md) |
-
-The verified deployment is a single-host Compose stack. Query workloads fit a bounded authorized working set, and publication is atomic at the source-partition level. Reports give dataset sizes, configuration and failure observations so the demonstrated limits can be reproduced.
+| Git, Cargo, GitLab and source reconciliation | [Connectors and verified public-source runs](docs/connectors.md) |
+| Graph identity, versioning and delivery guarantees | [Architecture](docs/architecture.md) · [Storage and messaging](docs/storage.md) |
+| REST query shapes, MCP tools, permissions and bounds | [API and MCP](docs/api.md) |
+| Benchmark data and reproduction | [Rust traversal](docs/performance-query.md) · [ClickHouse and indexing](docs/performance-storage.md) · [End-to-end REST samples](benchmarks/results/rest-latency.json) |
+| Failure recovery, metrics and traces | [Operator runbook](docs/operations.md) · [Measured demonstration](docs/demonstration.md) |
+| Evaluation terms and release notes | [License](LICENSE) · [Release notes](docs/release.md) |

@@ -1,0 +1,38 @@
+* { box-sizing: border-box; }
+:root { color-scheme: dark; font-family: system-ui, sans-serif; color: #eef5f3; background: #101a20; }
+body { margin: 0; }
+.shell { width: min(72rem, calc(100% - 2rem)); margin-inline: auto; }
+header { border-bottom: 1px solid #374b52; }
+.masthead { padding-block: 1.15rem; display: flex; gap: 1.5rem; justify-content: space-between; align-items: center; font-weight: 650; }
+main { padding-block: clamp(1.5rem, 5vw, 3.5rem); }
+h1 { max-width: 24ch; font-size: clamp(2rem, 5vw, 3.8rem); line-height: 1.04; letter-spacing: -.045em; margin: 0 0 1rem; }
+h2 { margin: 0 0 .75rem; font-size: 1.35rem; }
+h3 { margin: 1.5rem 0 .65rem; font-size: 1rem; }
+p, li, dd { line-height: 1.55; }
+.intro, #story { max-width: 72ch; color: #bdcfce; }
+a { color: #9aebd6; text-underline-offset: .2em; }
+nav { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1.75rem; }
+button, input { font: inherit; color: inherit; border: 1px solid #547078; background: #15242b; border-radius: .4rem; padding: .55rem .75rem; }
+button { cursor: pointer; }
+button[aria-pressed="true"] { background: #a5ead7; color: #10261f; border-color: #a5ead7; font-weight: 680; }
+button:hover:not([aria-pressed="true"]) { background: #263f48; }
+:focus-visible { outline: 2px solid #f4cf94; outline-offset: 3px; }
+#status { color: #a5ead7; font-variant-numeric: tabular-nums; }
+.panes { display: grid; grid-template-columns: minmax(14rem, 1fr) minmax(0, 2fr); gap: 1rem; }
+.matches, .inspection, .freshness { background: #19282f; border: 1px solid #374b52; border-radius: .55rem; padding: 1.2rem; }
+.matches input { display: block; width: 100%; margin-top: .45rem; }
+#results { list-style: none; margin: .8rem 0 0; padding: 0; max-height: 40rem; overflow: auto; }
+#results button { text-align: left; width: 100%; overflow-wrap: anywhere; }
+#results li + li { margin-top: .4rem; }
+#results small { display: block; font-size: .83rem; }
+code { color: #9aebd6; }
+code, #entity-title, #capture { overflow-wrap: anywhere; }
+#path { padding-left: 1.25rem; margin: 0 0 1rem; }
+#path li { border-left: .15rem solid #79b6a9; padding: .45rem .75rem; margin: .65rem 0; background: #111d23; overflow-wrap: anywhere; }
+#path code { display: block; }
+#path p { margin: .25rem 0; }
+#metadata { display: grid; grid-template-columns: fit-content(42%) minmax(0, 1fr); gap: .45rem .75rem; }
+dt, dd, #watermarks { margin: 0; overflow-wrap: anywhere; }
+summary { cursor: pointer; }
+.freshness { margin-top: 1rem; }
+@media (max-width: 46rem) { .panes { grid-template-columns: minmax(0, 1fr); } #results { max-height: 13rem; } }

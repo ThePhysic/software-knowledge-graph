@@ -5,7 +5,10 @@ resolver = "2"
 [workspace.package]
 edition = "2024"
 version = "0.1.0"
-license = "LicenseRef-All-Rights-Reserved"
+license-file = "LICENSE"
+repository = "https://github.com/ThePhysic/software-knowledge-graph"
+rust-version = "1.94.1"
+publish = false
 
 [workspace.dependencies]
 anyhow = "1"

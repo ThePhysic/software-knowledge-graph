@@ -33,6 +33,23 @@ The first edge carries the RustSec advisory as evidence with method `derived`. T
 
 ## Repeat and inspect
 
+The [public recorded explorer](https://thephysic.github.io/software-knowledge-graph/) uses four API responses from a separate clean-checkout run. Switch between initial exposure, restricted access, post-fix exposure, and deployment lineage. Inspect the returned paths, evidence and published watermarks. The recorded view requires no bearer token and makes no live graph queries. [Capture and recovery report](demo/data/capture.json)
+
+These screenshots come from the authenticated live explorer after source remediation, with the original simulated releases still present. The restricted screenshot uses the limited bearer for a fresh query.
+
+| Live explorer view | Screenshot |
+|---|---|
+| Security exposure after the source fix | [Advisory and exposure results](media/explorer-exposure.png) |
+| Evidence for the remaining production path | [Four source and release observations](media/explorer-evidence.png) |
+| Deployment lineage | [Release, build and source revision](media/explorer-lineage.png) |
+| Restricted exposure | [Limited query and visible scopes](media/explorer-restricted.png) |
+
+Regenerate the figures with `python benchmarks/figures.py` using Matplotlib 3.10.9. The Rust figure reads the recorded p50 rows in the [profiling report](performance-query.md). The ClickHouse figure reads the [raw storage benchmark output](../benchmarks/storage/results.json).
+
+![Two paired release measurements of Rust reverse-dependency query latency, including fresh index construction](media/rust-query.png)
+
 Run `python scripts/demo.py --fault` after starting the Compose stack. Read `.lab/response-full.json`, `.lab/response-limited.json`, `.lab/response-after.json`, and `.lab/response-lineage.json` for complete query responses. The explorer supports the same workflow interactively. The Chromium smoke test also exercised authenticated search, artifact inspection, neighborhood rendering, evidence, freshness, and disconnect.
+
+To recapture the screenshots after a successful demo run, install Playwright with Chromium in a local tooling directory. Set `PLAYWRIGHT_MODULE` to that installation's `playwright` module and run `node scripts/capture_explorer.cjs .lab/tokens.json docs/media`. Set `GRAPH_DEMO_URL` if the loopback port differs from 8787. The capture script checks that the sign-in field is empty before taking screenshots and accepts only a loopback URL.
 
 Run `python benchmarks/rest_latency.py` to measure the deployed API. The [REST workload results](../benchmarks/results/rest-latency.json) contain 25 requests per case with one and three concurrent callers, including HTTP and JSON parsing. These observations are separate from [Rust traversal profiling](performance-query.md) and [ClickHouse and worker measurements](performance-storage.md).
